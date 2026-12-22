@@ -21,7 +21,7 @@ public static class Wn {
   [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, IntPtr e);
 }
 '@
-function Find($class, $seconds) { for ($i = 0; $i -lt $seconds * 2; $i++) { $w = [Wn]::FindWindow($class, $null); if ($w -ne [IntPtr]::Zero -and [Wn]::IsWindowVisible($w)) { return $w }; Start-Sleep -Milliseconds 500 }; return [IntPtr]::Zero }
+function Find($class, $seconds) { for ($i = 0; $i -lt $seconds * 2; $i++) { $w = [Wn]::FindWindow($class, [NullString]::Value); if ($w -ne [IntPtr]::Zero -and [Wn]::IsWindowVisible($w)) { return $w }; Start-Sleep -Milliseconds 500 }; return [IntPtr]::Zero }
 function Click($x, $y) { [Wn]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 200; [Wn]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); [Wn]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 900 }
 # prints how the window looks: its frame, the color of the title bar and how much is drawn
 function Look($w, $name) {
@@ -67,7 +67,7 @@ $d = Look $w 'dragged'
 Write-Host "dragging moved it $($d.X - $l.X), $($d.Y - $l.Y)"
 if ($d.X -le $l.X) { throw 'dragging the title bar does not move the window' }
 Click ($d.X + $d.W - 22) ($d.Y + 24); Start-Sleep 1
-if ([Wn]::FindWindow('openCP3Window', $null) -ne [IntPtr]::Zero) { throw 'the close button does not work' }
+if ([Wn]::FindWindow('openCP3Window', [NullString]::Value) -ne [IntPtr]::Zero) { throw 'the close button does not work' }
 Up | Out-Null
 Setup
 $c = Up
