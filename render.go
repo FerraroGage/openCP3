@@ -269,6 +269,9 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 	defer renderMu.Unlock()
 	l := &c.Layouts[c.Active]
 	s := getSnap()
+	if thumb && len(s.Procs) == 0 { // apps are only read while a layout that lists them is showing
+		s.Procs = []Proc{{Name: "Fallout4", CPU: 31}, {Name: "chrome", CPU: 12}, {Name: "Discord", CPU: 5}, {Name: "Spotify", CPU: 3}, {Name: "explorer", CPU: 1}}
+	}
 	img := image.NewRGBA(image.Rect(0, 0, LW, LH))
 	c1, c2 := hexc(l.C1, color.NRGBA{0, 0, 0, 255}), hexc(l.C2, color.NRGBA{0, 0, 0, 255})
 	draw.Draw(img, img.Rect, image.NewUniform(c1), image.Point{}, draw.Src)

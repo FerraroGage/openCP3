@@ -2,8 +2,10 @@
 $ErrorActionPreference = 'Stop'
 $u = 'http://127.0.0.1:17630'; $h = @{ 'X-Cooler-Screen' = '1' }
 New-Item -ItemType Directory -Force shots | Out-Null
-Start-Process .\openCP3-Setup.exe '/S' -Wait
+# -Wait would also wait for the app the installer starts
+function Setup { (Start-Process .\openCP3-Setup.exe '/S' -PassThru).WaitForExit(60000) | Out-Null }
 function Up { for ($i = 0; $i -lt 30; $i++) { try { return Invoke-RestMethod "$u/api/config" } catch { Start-Sleep 1 } }; throw 'the app did not start after a silent install' }
+Setup
 $c = Up
 Write-Host "running, $($c.layouts.Count) layouts"
 $i = 0
@@ -25,7 +27,7 @@ Write-Host "left $l right $r"
 $ok = $l.R -gt 180 -and $l.B -lt 90 -and $r.B -gt 180 -and $r.R -lt 90
 Show 'yt:aqz-KE-bpKQ' 'youtube' 20
 # updating over a running copy
-Start-Process .\openCP3-Setup.exe '/S' -Wait
+Setup
 Start-Sleep 3
 Up | Out-Null
 if (!$ok) { throw 'the video did not show up on the screen' }
