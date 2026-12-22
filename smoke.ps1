@@ -1,0 +1,32 @@
+# Installs the app on a clean Windows machine and checks that it runs, draws, and shows a video.
+$ErrorActionPreference = 'Stop'
+$u = 'http://127.0.0.1:17630'; $h = @{ 'X-Cooler-Screen' = '1' }
+New-Item -ItemType Directory -Force shots | Out-Null
+Start-Process .\openCP3-Setup.exe '/S' -Wait
+function Up { for ($i = 0; $i -lt 30; $i++) { try { return Invoke-RestMethod "$u/api/config" } catch { Start-Sleep 1 } }; throw 'the app did not start after a silent install' }
+$c = Up
+Write-Host "running, $($c.layouts.Count) layouts"
+$i = 0
+foreach ($t in Invoke-RestMethod "$u/api/templates") { $i++; Invoke-WebRequest "$u/api/preview" -Method Post -Headers $h -Body ($t | ConvertTo-Json -Depth 8) -OutFile "shots/t$i.png" }
+Invoke-RestMethod "$u/api/image?name=redblue.mp4" -Method Post -Headers $h -InFile testdata/redblue.mp4 | Out-Null
+function Show($video, $file, $wait) {
+  $l = $c.layouts[0]; $l.bg = 'video'; $l.video = $video; $l.widgets = @(); $c.layouts = @($l); $c.active = 0
+  Invoke-RestMethod "$u/api/config" -Method Post -Headers $h -Body ($c | ConvertTo-Json -Depth 8) | Out-Null
+  Start-Sleep $wait
+  Invoke-WebRequest "$u/frame.png" -OutFile "shots/$file.png"
+}
+Show 'redblue.mp4' 'video' 25
+Get-Content "$env:LOCALAPPDATA\openCP3\log.txt" -ErrorAction SilentlyContinue
+Get-Process msedge -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | ForEach-Object { Write-Host "edge: $($_.MainWindowTitle)" }
+Add-Type -AssemblyName System.Drawing
+$b = [Drawing.Bitmap]::new((Resolve-Path shots/video.png).Path)
+$l = $b.GetPixel(30, 160); $r = $b.GetPixel(210, 160); $b.Dispose()
+Write-Host "left $l right $r"
+$ok = $l.R -gt 180 -and $l.B -lt 90 -and $r.B -gt 180 -and $r.R -lt 90
+Show 'yt:aqz-KE-bpKQ' 'youtube' 20
+# updating over a running copy
+Start-Process .\openCP3-Setup.exe '/S' -Wait
+Start-Sleep 3
+Up | Out-Null
+if (!$ok) { throw 'the video did not show up on the screen' }
+Write-Host 'all good'

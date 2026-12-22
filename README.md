@@ -20,7 +20,9 @@ The installer isn't signed, so Windows might warn you about it or block it. You 
 
 - CPU load, GPU load and temp, RAM, VRAM, disk, network, top apps, clock, date, text, and the current Spotify song
 - numbers, bars, blocks, rings or graphs
-- pictures, GIFs or a live window as the background
+- pictures, GIFs, a YouTube link, a video file or a live window as the background. Drag it around and scroll to zoom
+- 16 templates to start from, in any of 8 color sets
+- drag widgets, pictures and video links straight onto the screen
 - switch layouts when a game or app is running
 - slideshow, and dimming at night
 - warning on the screen when the GPU gets hot
@@ -37,7 +39,15 @@ Not tested yet:
 - "Extra screen" installs [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) so you can drag windows onto the cooler
 - the SignalRGB plugin in `extras`
 
-Settings are saved in `%LOCALAPPDATA%\openCP3`. No accounts and nothing gets sent anywhere. The editor is a local page on `127.0.0.1:17630`.
+Settings are saved in `%LOCALAPPDATA%\openCP3`. No accounts and no tracking. It goes online for two things: checking this repo for updates, and playing YouTube if you use a video link. The editor is a local page on `127.0.0.1:17630`.
+
+## Updates
+
+It checks the releases here once a day and installs a new one when the editor is closed. The download has to match the checksum GitHub lists or it gets thrown out. Turn it off in Settings.
+
+## Video backgrounds
+
+A video plays muted in a hidden Edge window using YouTube's normal embed player, and the app copies the picture from there. Nothing is downloaded. Some videos don't allow embedding and won't play. The screen's cable is slow, so expect a few frames a second.
 
 ## Building
 
@@ -62,3 +72,5 @@ Notes on how the screen talks over USB are in [docs/PROTOCOL.md](docs/PROTOCOL.m
 MIT. Library licenses are in `THIRD_PARTY.txt`.
 
 Not made by or connected to PCCooler or CPS.
+
+Pushing a tag like `v2.2.0-beta` makes GitHub build the installer, try it on Windows and publish the release. The version in `update.go` and the tag have to match.

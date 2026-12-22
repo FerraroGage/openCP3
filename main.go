@@ -144,7 +144,14 @@ func renderLoop() {
 		statMu.Lock()
 		wantProcs = wp
 		statMu.Unlock()
-		data := encode(render(&c), c.Rotate)
+		lay := &c.Layouts[c.Active]
+		want := ""
+		if lay.Bg == "video" && !c.Paused {
+			want = lay.Video
+		}
+		keepPlayer(want)
+		moving := lay.Bg == "video" || lay.Bg == "window" || lay.Bg == "monitor" || strings.HasSuffix(strings.ToLower(lay.Image), ".gif")
+		data := encode(render(&c), c.Rotate, moving)
 		liveMu.Lock()
 		preview = data
 		liveMu.Unlock()
@@ -230,6 +237,9 @@ func imageList() []string {
 	out := []string{}
 	es, _ := os.ReadDir(filepath.Join(dataDir(), "images"))
 	for _, e := range es {
+		if strings.HasSuffix(e.Name(), ".part") {
+			continue
+		}
 		out = append(out, e.Name())
 	}
 	sort.Strings(out)
@@ -248,7 +258,7 @@ func handler() http.Handler {
 		b := preview
 		liveMu.RUnlock()
 		if c.Rotate { // the editor always shows the design upright
-			b = encode(render(&c), false)
+			b = encode(render(&c), false, false)
 		}
 		w.Header().Set("Content-Type", "image/png")
 		w.Header().Set("Cache-Control", "no-store")
@@ -278,7 +288,28 @@ func handler() http.Handler {
 		c.Active, c.Brightness = i, 1
 		w.Header().Set("Content-Type", "image/png")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Write(encode(renderAs(&c, true), false))
+		w.Write(encode(renderAs(&c, true), false, false))
+	})
+	m.HandleFunc("GET /api/templates", func(w http.ResponseWriter, r *http.Request) { js(w, templates()) })
+	m.HandleFunc("POST /api/preview", func(w http.ResponseWriter, r *http.Request) {
+		c := getCfg()
+		var l Layout
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<18)).Decode(&l); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		c.Layouts, c.Active, c.Brightness = []Layout{l}, 0, 1
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(encode(renderAs(&c, true), false, false))
+	})
+	playerRoutes(m)
+	m.HandleFunc("GET /api/update", func(w http.ResponseWriter, r *http.Request) { js(w, updateInfo()) })
+	m.HandleFunc("POST /api/update", func(w http.ResponseWriter, r *http.Request) {
+		if err := checkUpdate(r.URL.Query().Get("install") == "1"); err != nil {
+			http.Error(w, err.Error(), 502)
+			return
+		}
+		js(w, updateInfo())
 	})
 	m.HandleFunc("GET /api/apps", func(w http.ResponseWriter, r *http.Request) {
 		seen, out := map[string]bool{}, []Win{}
@@ -319,16 +350,22 @@ func handler() http.Handler {
 	m.HandleFunc("POST /api/image", func(w http.ResponseWriter, r *http.Request) {
 		n := unsafeName.ReplaceAllString(filepath.Base(r.URL.Query().Get("name")), "_")
 		switch strings.ToLower(filepath.Ext(n)) {
-		case ".png", ".jpg", ".jpeg", ".gif":
+		case ".png", ".jpg", ".jpeg", ".gif", ".mp4", ".webm":
 		default:
-			http.Error(w, "Use a PNG, JPG or GIF.", 400)
+			http.Error(w, "Use a PNG, JPG, GIF, MP4 or WebM.", 400)
 			return
 		}
-		b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 60<<20))
+		p := filepath.Join(dataDir(), "images", n)
+		f, err := os.Create(p + ".part")
 		if err == nil {
-			err = os.WriteFile(filepath.Join(dataDir(), "images", n), b, 0o644)
+			_, err = io.Copy(f, http.MaxBytesReader(w, r.Body, 1<<30))
+			f.Close()
+		}
+		if err == nil {
+			err = os.Rename(p+".part", p)
 		}
 		if err != nil {
+			os.Remove(p + ".part")
 			http.Error(w, err.Error(), 400)
 			return
 		}
@@ -361,6 +398,7 @@ func main() {
 	go http.Serve(ln, handler())
 	go statLoop()
 	go rgbListen()
+	go updateLoop()
 	go renderLoop()
 	if !auto {
 		openEditor()

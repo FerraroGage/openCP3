@@ -88,34 +88,53 @@ type picture struct {
 var pics = map[string]*picture{}
 var pic *picture = &picture{}
 
-func fitInto(src image.Image, fit string) *image.RGBA {
+// place draws src over the screen: fitted or filling, then zoomed and shifted.
+func place(src image.Image, l *Layout) *image.RGBA {
+	return placeAt(src, l.Fit, l.Zoom, l.PanX, l.PanY)
+}
+
+func placeAt(src image.Image, fit string, zoom, panX, panY float64) *image.RGBA {
 	dst := image.NewRGBA(image.Rect(0, 0, LW, LH))
 	b := src.Bounds()
 	if b.Empty() {
 		return dst
+	}
+	if zoom == 0 {
+		zoom = 1
 	}
 	sx, sy := float64(LW)/float64(b.Dx()), float64(LH)/float64(b.Dy())
 	s := math.Max(sx, sy)
 	if fit == "fit" {
 		s = math.Min(sx, sy)
 	}
+	s *= math.Max(0.2, math.Min(zoom, 6))
 	w, h := int(math.Round(float64(b.Dx())*s)), int(math.Round(float64(b.Dy())*s))
-	x, y := (LW-w)/2, (LH-h)/2
+	// pan 1 brings the far edge to the screen edge (or slides a smaller picture to the side)
+	x := (LW-w)/2 - int(math.Round(panX*math.Abs(float64(w-LW))/2))
+	y := (LH-h)/2 - int(math.Round(panY*math.Abs(float64(h-LH))/2))
 	xdraw.BiLinear.Scale(dst, image.Rect(x, y, x+w, y+h), src, b, xdraw.Src, nil)
 	return dst
 }
 
-func loadPic(name, fit string) {
-	key := name + fit
-	if p, ok := pics[key]; ok {
+// shrink keeps a copy that is sharp up to about 2x zoom without holding a full-size photo or GIF.
+func shrink(src image.Image) *image.RGBA {
+	b := src.Bounds()
+	k := math.Min(1, math.Max(480/float64(b.Dx()), 640/float64(b.Dy())))
+	dst := image.NewRGBA(image.Rect(0, 0, max(1, int(float64(b.Dx())*k)), max(1, int(float64(b.Dy())*k))))
+	xdraw.BiLinear.Scale(dst, dst.Rect, src, b, xdraw.Src, nil)
+	return dst
+}
+
+func loadPic(name string) {
+	if p, ok := pics[name]; ok {
 		pic = p
 		return
 	}
 	if len(pics) > 5 {
 		pics = map[string]*picture{}
 	}
-	pic = &picture{key: key}
-	pics[key] = pic
+	pic = &picture{key: name}
+	pics[name] = pic
 	p := filepath.Join(dataDir(), "images", filepath.Base(name))
 	f, err := os.Open(p)
 	if err != nil {
@@ -138,7 +157,7 @@ func loadPic(name, fit string) {
 				copy(prev.Pix, canvas.Pix)
 			}
 			draw.Draw(canvas, fr.Bounds(), fr, fr.Bounds().Min, draw.Over)
-			pic.frames = append(pic.frames, fitInto(canvas, fit))
+			pic.frames = append(pic.frames, shrink(canvas))
 			d := g.Delay[i]
 			if d < 2 {
 				d = 10
@@ -154,7 +173,7 @@ func loadPic(name, fit string) {
 		return
 	}
 	if im, _, err := image.Decode(f); err == nil {
-		pic.frames = []*image.RGBA{fitInto(im, fit)}
+		pic.frames = []*image.RGBA{shrink(im)}
 	}
 }
 
@@ -187,7 +206,7 @@ func (w *Widget) source() string {
 
 func fitText2(dc *gg.Context, s string) {
 	dc.SetColor(color.White)
-	fitText(dc, "Segoe UI", s, s, 16, 145, 208, 22, "center")
+	fitText(dc, "Segoe UI", s, s, 16, 205, 208, 22, "center")
 }
 
 func metric(c *Config, s *Snapshot, t string) (val, unit string, frac float64) {
@@ -273,16 +292,30 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 		dc.DrawRectangle(0, 0, LW, LH)
 		dc.Fill()
 	case "image":
-		loadPic(l.Image, l.Fit)
+		loadPic(l.Image)
 		if p := pic.now(); p != nil {
-			draw.Draw(img, img.Rect, p, image.Point{}, draw.Over)
+			draw.Draw(img, img.Rect, place(p, l), image.Point{}, draw.Over)
+		}
+	case "video":
+		if v := videoFrame(l.Video, thumb); v != nil {
+			draw.Draw(img, img.Rect, place(v, l), image.Point{}, draw.Over)
+		} else {
+			dc.SetColor(color.NRGBA{255, 255, 255, 60})
+			dc.MoveTo(102, 130)
+			dc.LineTo(102, 190)
+			dc.LineTo(152, 160)
+			dc.ClosePath()
+			dc.Fill()
+			if l.Video == "" && !thumb {
+				fitText2(dc, "Paste a YouTube link")
+			}
 		}
 	case "window":
 		if thumb {
 			break
 		}
 		if w := captureWindow(l.Window, l.WinExe); w != nil {
-			draw.Draw(img, img.Rect, fitInto(w, l.Fit), image.Point{}, draw.Over)
+			draw.Draw(img, img.Rect, place(w, l), image.Point{}, draw.Over)
 		} else {
 			dc.SetColor(color.White)
 			msg := "Pick a window"
@@ -301,8 +334,8 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 		dc.Fill()
 	}
 	if l.Bg == "monitor" && !thumb {
-		if m := captureMonitor(l.Monitor, l.Fit); m != nil {
-			draw.Draw(img, img.Rect, m, image.Point{}, draw.Over)
+		if m := captureMonitor(l.Monitor); m != nil {
+			draw.Draw(img, img.Rect, place(m, l), image.Point{}, draw.Over)
 		} else {
 			fitText2(dc, "No extra screen yet")
 		}
@@ -349,10 +382,54 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 
 func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, accent color.NRGBA) {
 	col := hexc(w.Color, accent)
+	if w.Color == "@2" {
+		col = hexc(l.Accent2, accent)
+	}
 	x, y, W, H := w.X, w.Y, math.Max(w.W, 8), math.Max(w.H, 8)
 	dc.SetColor(col)
 	switch w.Type {
+	case "box":
+		a := w.Alpha
+		if a == 0 {
+			a = 0.4
+		}
+		dc.SetColor(alpha(col, a))
+		dc.DrawRoundedRectangle(x, y, W, H, math.Min(w.Radius, math.Min(W, H)/2))
+		dc.Fill()
+		return
+	case "trio":
+		r := math.Min(W, H) / 2
+		lw := r * 0.17
+		for i, t := range []string{"cpu", "gpu", "ram"} {
+			_, _, f := metric(c, s, t)
+			q := []color.NRGBA{col, hexc(l.Accent2, col), {255, 255, 255, 255}}[i]
+			if i == 2 && lumOf(hexc(l.C1, color.NRGBA{})) > 0.6 {
+				q = color.NRGBA{40, 40, 40, 255}
+			}
+			rr := r - lw/2 - float64(i)*lw*1.28
+			dc.SetLineWidth(lw)
+			dc.SetLineCapRound()
+			dc.SetColor(alpha(q, 0.17))
+			dc.DrawCircle(x+W/2, y+H/2, rr)
+			dc.Stroke()
+			if f = math.Min(f, 1); f > 0.004 {
+				dc.SetColor(q)
+				dc.DrawArc(x+W/2, y+H/2, rr, -math.Pi/2, -math.Pi/2+2*math.Pi*f)
+				dc.Stroke()
+			}
+		}
+		return
 	case "clock":
+		if w.Style == "stacked" {
+			hh, gap := time.Now().Format("03"), H*0.03
+			if c.H24 {
+				hh = time.Now().Format("15")
+			}
+			fitText(dc, l.Font, hh, "00", x, y, W, H/2-gap, w.Align)
+			dc.SetColor(hexc(l.Accent2, col))
+			fitText(dc, l.Font, time.Now().Format("04"), "00", x, y+H/2+gap, W, H/2-gap, w.Align)
+			return
+		}
 		if w.Style == "analog" {
 			analog(dc, x+W/2, y+H/2, math.Min(W, H)/2-2, col)
 			return
@@ -539,6 +616,10 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 	}
 }
 
+func lumOf(c color.NRGBA) float64 {
+	return (0.3*float64(c.R) + 0.59*float64(c.G) + 0.11*float64(c.B)) / 255
+}
+
 func analog(dc *gg.Context, cx, cy, r float64, col color.NRGBA) {
 	at := func(turn, d float64) (float64, float64) {
 		a := turn*2*math.Pi - math.Pi/2
@@ -621,7 +702,7 @@ func (b *buf) Write(p []byte) (int, error) { b.b = append(b.b, p...); return len
 
 // The official app always sends RGBA. Go drops the alpha channel from fully opaque images, so one
 // corner pixel is left at 254/255 to keep the same pixel format.
-func encode(img *image.RGBA, rotate bool) []byte {
+func encode(img *image.RGBA, rotate, coarse bool) []byte {
 	n := image.NewNRGBA(img.Rect)
 	copy(n.Pix, img.Pix)
 	if rotate {
@@ -634,6 +715,14 @@ func encode(img *image.RGBA, rotate bool) []byte {
 	}
 	for i := 3; i < len(n.Pix); i += 4 {
 		n.Pix[i] = 255
+	}
+	if coarse {
+		for i := range n.Pix {
+			if i%4 != 3 {
+				v := int(n.Pix[i]) + 4
+				n.Pix[i] = uint8(min(v, 255)) & 0xf8
+			}
+		}
 	}
 	n.Pix[3] = 254
 	var b buf

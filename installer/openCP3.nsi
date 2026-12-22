@@ -1,7 +1,9 @@
 ; Build: GOOS=windows go build -trimpath -ldflags "-H windowsgui -s -w" -o openCP3.exe . && makensis installer/openCP3.nsi
 Unicode true
 !include MUI2.nsh
-!define VER "2.1.0"
+!ifndef VER
+!define VER "2.2.0"
+!endif
 Name "openCP3"
 OutFile "..\openCP3-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\openCP3"
@@ -49,6 +51,9 @@ Section
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UN}" "NoModify" 1
   WriteRegDWORD HKCU "${UN}" "NoRepair" 1
+  ; updates run with /S: put the app straight back
+  IfSilent 0 +2
+    Exec '"$INSTDIR\openCP3.exe" --autostart'
 SectionEnd
 
 Section Uninstall

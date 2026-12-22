@@ -59,10 +59,32 @@ type Mon struct {
 	Main bool   `json:"main"`
 }
 
-func listMonitors() []Mon                      { return []Mon{{"\\\\.\\DISPLAY1", 1920, 1080, true}} }
-func captureMonitor(n, fit string) *image.RGBA { return nil }
-func runSetup([]byte) bool                     { return true }
-func runningApps() map[string]bool             { return map[string]bool{"rdr2.exe": os.Getenv("GAME") != ""} }
-func setAutostart(bool)                        {}
-func openEditor()                              {}
-func runTray()                                 { select {} }
+func listMonitors() []Mon                 { return []Mon{{"\\\\.\\DISPLAY1", 1920, 1080, true}} }
+func captureMonitor(n string) *image.RGBA { return nil }
+func runSetup([]byte) bool                { return true }
+func runningApps() map[string]bool        { return map[string]bool{"rdr2.exe": os.Getenv("GAME") != ""} }
+func setAutostart(bool)                   {}
+func openEditor()                         {}
+func runTray()                            { select {} }
+
+var fakePlayer bool
+
+func playerWindow() uintptr {
+	if fakePlayer {
+		return 1
+	}
+	return 0
+}
+func startPlayer() bool         { fakePlayer = true; return true }
+func parkPlayer(uintptr)        {}
+func stopPlayer(uintptr)        { fakePlayer = false }
+func runInstaller(string) error { return nil }
+func grab(uintptr) image.Image {
+	im := image.NewRGBA(image.Rect(0, 0, 640, 392))
+	for y := 0; y < 392; y++ {
+		for x := 0; x < 640; x++ {
+			im.Set(x, y, color.RGBA{uint8(x / 3), uint8(y / 2), uint8(255 - x/3), 255})
+		}
+	}
+	return im
+}

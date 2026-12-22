@@ -1,9 +1,11 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 )
@@ -19,6 +21,8 @@ type Widget struct {
 	Text   string  `json:"text"`
 	Align  string  `json:"align"`
 	Label  bool    `json:"label"`
+	Alpha  float64 `json:"alpha"`  // box
+	Radius float64 `json:"radius"` // box
 	Sensor string  `json:"sensor"` // pump and fan: which motherboard reading, "" = automatic
 }
 
@@ -31,6 +35,12 @@ type Layout struct {
 	Window  string   `json:"window"`
 	WinExe  string   `json:"winExe"`
 	Monitor string   `json:"monitor"`
+	Video   string   `json:"video"`   // "yt:<id>" or a file in the images folder
+	Accent2 string   `json:"accent2"` // widgets coloured "@2" use this
+	Zoom    float64  `json:"zoom"`    // background zoom, 1 = as fitted
+	PanX    float64  `json:"panX"`    // background position, -1 to 1
+	PanY    float64  `json:"panY"`
+	Starter bool     `json:"-"`
 	Fit     string   `json:"fit"` // fill fit
 	Dim     float64  `json:"dim"`
 	Accent  string   `json:"accent"`
@@ -57,6 +67,7 @@ type Config struct {
 	Fahrenheit bool     `json:"fahrenheit"`
 	Autostart  bool     `json:"autostart"`
 	Paused     bool     `json:"paused"`
+	AutoUpdate bool     `json:"autoUpdate"`
 	Cycle      int      `json:"cycle"` // seconds per layout, 0 = off
 	Rules      []Rule   `json:"rules"`
 	Night      bool     `json:"night"`
@@ -68,57 +79,13 @@ type Config struct {
 }
 
 func defaults() Config {
-	return Config{FPS: 5, Brightness: 1, Autostart: true, Rules: []Rule{}, NightFrom: 23, NightTo: 7, NightLevel: 0.3, GpuWarn: 85, Added: 3, Layouts: []Layout{
-		{Name: "Coolant", Bg: "gradient", C1: "#08222b", C2: "#04090c", Accent: "#4fd8c4", Font: "Bahnschrift", Fit: "fill", Widgets: []Widget{
-			{Type: "cpu", Style: "ring", X: 45, Y: 14, W: 150, H: 150, Label: true},
-			{Type: "gputemp", Style: "ring", X: 14, Y: 178, W: 100, H: 100, Color: "#ff9d5c", Label: true},
-			{Type: "ram", Style: "ring", X: 126, Y: 178, W: 100, H: 100, Color: "#e9e4d4", Label: true},
-			{Type: "clock", X: 14, Y: 286, W: 212, H: 26, Align: "center", Color: "#9fb6b8"},
-		}},
-		{Name: "Big clock", Bg: "color", C1: "#f2c230", C2: "#f2c230", Accent: "#171307", Font: "Impact", Fit: "fill", Widgets: []Widget{
-			{Type: "clock", X: 10, Y: 74, W: 220, H: 104, Align: "center"},
-			{Type: "date", X: 10, Y: 184, W: 220, H: 28, Align: "center"},
-			{Type: "cpu", Style: "bar", X: 20, Y: 256, W: 200, H: 40, Label: true},
-		}},
-		{Name: "Load graphs", Bg: "color", C1: "#0d1016", C2: "#0d1016", Accent: "#8ab4ff", Font: "Segoe UI", Fit: "fill", Widgets: []Widget{
-			{Type: "cpu", Style: "graph", X: 10, Y: 10, W: 220, H: 92, Label: true},
-			{Type: "gpu", Style: "graph", X: 10, Y: 112, W: 220, H: 92, Color: "#ff7a90", Label: true},
-			{Type: "down", Style: "graph", X: 10, Y: 214, W: 220, H: 96, Color: "#9be36b", Label: true},
-		}},
-		{Name: "Processes", Bg: "color", C1: "#101410", C2: "#101410", Accent: "#b9f27c", Font: "Consolas", Fit: "fill", Widgets: []Widget{
-			{Type: "clock", X: 12, Y: 8, W: 216, H: 38, Align: "left"},
-			{Type: "procs", X: 12, Y: 56, W: 216, H: 176, Label: true},
-			{Type: "ram", Style: "bar", X: 12, Y: 248, W: 216, H: 54, Label: true},
-		}},
-		{Name: "RGB glow", Bg: "rgb", C1: "#38104f", C2: "#0b2f6b", Accent: "#ffffff", Font: "Bahnschrift", Fit: "fill", Dim: 0.15, Widgets: []Widget{
-			{Type: "cpu", Style: "number", X: 10, Y: 70, W: 220, H: 96, Align: "center", Label: true},
-			{Type: "gputemp", Style: "number", X: 10, Y: 186, W: 220, H: 72, Align: "center", Label: true},
-		}},
-		{Name: "PC health", Bg: "gradient", C1: "#1b1230", C2: "#07050d", Accent: "#c79bff", Font: "Bahnschrift", Fit: "fill", Widgets: []Widget{
-			{Type: "gputemp", Style: "ring", X: 45, Y: 12, W: 150, H: 150, Label: true},
-			{Type: "cpu", Style: "bar", X: 16, Y: 176, W: 208, H: 58, Label: true},
-			{Type: "ram", Style: "bar", X: 16, Y: 246, W: 208, H: 58, Color: "#e9e4f2", Label: true},
-		}},
-		{Name: "Watch face", Bg: "gradient", C1: "#20352c", C2: "#0c1511", Accent: "#f0e6c8", Font: "Georgia", Fit: "fill", Widgets: []Widget{
-			{Type: "clock", Style: "analog", X: 20, Y: 20, W: 200, H: 200},
-			{Type: "date", X: 20, Y: 236, W: 200, H: 28, Align: "center"},
-			{Type: "gputemp", Style: "number", X: 20, Y: 274, W: 95, H: 34, Align: "center", Color: "#d98c5f"},
-			{Type: "cpu", Style: "number", X: 125, Y: 274, W: 95, H: 34, Align: "center", Color: "#8fc7a4"},
-		}},
-		{Name: "Meter stack", Bg: "color", C1: "#0f1a2e", C2: "#0f1a2e", Accent: "#ffd166", Font: "Bahnschrift", Fit: "fill", Widgets: []Widget{
-			{Type: "cpu", Style: "blocks", X: 14, Y: 14, W: 212, H: 66, Label: true},
-			{Type: "gpu", Style: "blocks", X: 14, Y: 90, W: 212, H: 66, Color: "#ef476f", Label: true},
-			{Type: "ram", Style: "blocks", X: 14, Y: 166, W: 212, H: 66, Color: "#4cc9f0", Label: true},
-			{Type: "vram", Style: "blocks", X: 14, Y: 242, W: 212, H: 66, Color: "#80ed99", Label: true},
-		}},
-		{Name: "Now playing", Bg: "gradient", C1: "#5a1f3d", C2: "#1a0b22", Accent: "#ffd9c2", Font: "Segoe UI", Fit: "fill", Widgets: []Widget{
-			{Type: "clock", X: 20, Y: 36, W: 200, H: 80, Align: "center"},
-			{Type: "media", X: 14, Y: 150, W: 212, H: 104, Align: "center"},
-			{Type: "gputemp", Style: "bar", X: 24, Y: 270, W: 192, H: 38, Label: true, Color: "#ff9fb2"},
-		}},
-		{Name: "Extra screen", Bg: "monitor", C1: "#000000", C2: "#000000", Accent: "#ffffff", Font: "Segoe UI", Fit: "fit", Widgets: []Widget{}},
-		{Name: "Window", Bg: "window", C1: "#000000", C2: "#000000", Accent: "#ffffff", Font: "Segoe UI", Fit: "fit", Widgets: []Widget{}},
-	}}
+	c := Config{FPS: 5, Brightness: 1, Autostart: true, AutoUpdate: true, Rules: []Rule{}, NightFrom: 23, NightTo: 7, NightLevel: 0.3, GpuWarn: 85, Added: 4}
+	for _, l := range templates() {
+		if l.Starter {
+			c.Layouts = append(c.Layouts, l)
+		}
+	}
+	return c
 }
 
 var (
@@ -191,8 +158,42 @@ func loadCfg() {
 			}
 		}
 	}
+	if c.Added < 4 {
+		c.Added = 4
+		// swap starter layouts nobody has edited for the new set, and keep everything else
+		var old []Layout
+		json.Unmarshal(oldStarters, &old)
+		was := c.Layouts[max(0, min(c.Active, len(c.Layouts)-1))].Name
+		keep := c.Layouts[:0:0]
+		names := map[string]bool{}
+		for _, l := range c.Layouts {
+			same := false
+			for _, o := range old {
+				same = same || reflect.DeepEqual(l, o)
+			}
+			if !same {
+				keep = append(keep, l)
+				names[l.Name] = true
+			}
+		}
+		for _, l := range defaults().Layouts {
+			if !names[l.Name] {
+				l.Starter = false
+				keep = append(keep, l)
+			}
+		}
+		c.Layouts, c.Active = keep, 0
+		for i, l := range keep {
+			if l.Name == was {
+				c.Active = i
+			}
+		}
+	}
 	setCfg(c)
 }
+
+//go:embed old_starters.json
+var oldStarters []byte
 
 func dataDir() string {
 	base := os.Getenv("LOCALAPPDATA")

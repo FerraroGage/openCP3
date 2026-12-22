@@ -7,6 +7,7 @@ import (
 	"image"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -426,14 +427,18 @@ func captureWindow(title, exe string) image.Image {
 	if capHwnd == 0 {
 		return nil
 	}
-	if m, _, _ := u32.NewProc("IsIconic").Call(capHwnd); m != 0 {
+	return grab(capHwnd)
+}
+
+func grab(hwnd uintptr) image.Image {
+	if m, _, _ := u32.NewProc("IsIconic").Call(hwnd); m != 0 {
 		return nil
 	}
-	if hung, _, _ := u32.NewProc("IsHungAppWindow").Call(capHwnd); hung != 0 {
+	if hung, _, _ := u32.NewProc("IsHungAppWindow").Call(hwnd); hung != 0 {
 		return nil // PrintWindow would block on a frozen app
 	}
 	var r [4]int32
-	u32.NewProc("GetClientRect").Call(capHwnd, uintptr(unsafe.Pointer(&r)))
+	u32.NewProc("GetClientRect").Call(hwnd, uintptr(unsafe.Pointer(&r)))
 	w, h := int(r[2]), int(r[3])
 	if w < 8 || h < 8 || w > 10000 || h > 10000 {
 		return nil
@@ -448,7 +453,7 @@ func captureWindow(title, exe string) image.Image {
 	}
 	defer g32.NewProc("DeleteObject").Call(bm)
 	old, _, _ := g32.NewProc("SelectObject").Call(mem, bm)
-	ok, _, _ := u32.NewProc("PrintWindow").Call(capHwnd, mem, 3) // client area, including GPU-drawn content
+	ok, _, _ := u32.NewProc("PrintWindow").Call(hwnd, mem, 3) // client area, including GPU-drawn content
 	g32.NewProc("GdiFlush").Call()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	copyBGR(img, bits)
@@ -494,8 +499,8 @@ func listMonitors() []Mon {
 	return monOut
 }
 
-// captureMonitor copies one monitor, scaled to the cooler, with the mouse pointer drawn in.
-func captureMonitor(name, fit string) *image.RGBA {
+// captureMonitor copies one monitor, at most 640 pixels on its long side, with the mouse pointer drawn in.
+func captureMonitor(name string) *image.RGBA {
 	var m *Mon
 	ms := listMonitors()
 	for i := range ms {
@@ -511,17 +516,14 @@ func captureMonitor(name, fit string) *image.RGBA {
 	if m == nil || m.W < 1 || m.H < 1 {
 		return nil
 	}
-	s := min(float64(LW)/float64(m.W), float64(LH)/float64(m.H))
-	if fit != "fit" {
-		s = max(float64(LW)/float64(m.W), float64(LH)/float64(m.H))
-	}
-	w, h := int(float64(m.W)*s+0.5), int(float64(m.H)*s+0.5)
-	ox, oy := (LW-w)/2, (LH-h)/2
+	s := min(1, 640/float64(max(m.W, m.H)))
+	w, h := max(1, int(float64(m.W)*s)), max(1, int(float64(m.H)*s))
+	ox, oy := 0, 0
 	dc, _, _ := u32.NewProc("GetDC").Call(0)
 	defer u32.NewProc("ReleaseDC").Call(0, dc)
 	mem, _, _ := g32.NewProc("CreateCompatibleDC").Call(dc)
 	defer g32.NewProc("DeleteDC").Call(mem)
-	bits, bm := dib(mem, LW, LH)
+	bits, bm := dib(mem, w, h)
 	if bm == 0 {
 		return nil
 	}
@@ -547,9 +549,44 @@ func captureMonitor(name, fit string) *image.RGBA {
 		}
 	}
 	g32.NewProc("GdiFlush").Call()
-	img := image.NewRGBA(image.Rect(0, 0, LW, LH))
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	copyBGR(img, bits)
 	return img
+}
+
+const playerTitle = "openCP3 video"
+
+func playerWindow() uintptr {
+	for _, x := range listWindows() {
+		if strings.HasPrefix(x.Title, playerTitle) && x.Exe == "msedge.exe" {
+			return x.h
+		}
+	}
+	return 0
+}
+
+// startPlayer opens the video page in its own small Edge window, parked past the edge of the desktop.
+func startPlayer() bool {
+	return shell("msedge.exe", `--user-data-dir="`+filepath.Join(dataDir(), "player")+`" --app=http://`+addr+`/player --window-size=720,460 --window-position=-4000,0 --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required --mute-audio --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion,msEdgeSidebarV2`)
+}
+
+func parkPlayer(h uintptr) {
+	idx := ^uintptr(19) // GWL_EXSTYLE (-20)
+	st, _, _ := u32.NewProc("GetWindowLongPtrW").Call(h, idx)
+	if st&0x80 == 0 { // keep it off the taskbar
+		u32.NewProc("ShowWindow").Call(h, 0)
+		u32.NewProc("SetWindowLongPtrW").Call(h, idx, st&^0x40000|0x80)
+		u32.NewProc("ShowWindow").Call(h, 4)
+	}
+	x, _, _ := u32.NewProc("GetSystemMetrics").Call(76) // left edge of all monitors
+	u32.NewProc("SetWindowPos").Call(h, 1, uintptr(int32(x)-1000), 0, 0, 0, 0x11)
+}
+
+func stopPlayer(h uintptr) { u32.NewProc("PostMessageW").Call(h, 0x10, 0, 0) }
+
+func runInstaller(p string) error {
+	cmd := exec.Command(p, "/S")
+	return cmd.Start()
 }
 
 func runSetup(script []byte) bool {

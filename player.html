@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset="utf-8"><title>openCP3 video</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe,video{border:0;width:100%;height:100%;display:block;object-fit:contain}</style></head><body><script>
+let now='';
+const size=()=>fetch('/api/player',{method:'POST',headers:{'X-Cooler-Screen':'1'},body:JSON.stringify({W:Math.round(innerWidth*devicePixelRatio),H:Math.round(innerHeight*devicePixelRatio)})});
+// keep the page 16:9 so videos have no bars of their own
+const shape=()=>{const want=Math.round(innerWidth*9/16);if(Math.abs(innerHeight-want)>2)resizeBy(0,want-innerHeight)};
+async function tick(){try{const {src}=await(await fetch('/api/player')).json();if(src!=now){now=src;document.body.replaceChildren();document.title='openCP3 video';
+if(src.startsWith('yt:')){const id=src.slice(3),f=document.createElement('iframe');f.allow='autoplay; encrypted-media';f.referrerPolicy='strict-origin-when-cross-origin';f.src=`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&playsinline=1&rel=0&iv_load_policy=3`;document.body.append(f)}
+else if(src){const v=document.createElement('video');v.muted=v.loop=v.autoplay=true;v.src='/media/'+encodeURIComponent(src);document.body.append(v);v.play()}}
+shape();await size()}catch{if(++tick.bad>5)close()}setTimeout(tick,1000)}tick.bad=0;tick();
+</script></body></html>
