@@ -151,7 +151,16 @@ func renderLoop() {
 		}
 		keepPlayer(want)
 		moving := lay.Bg == "video" || lay.Bg == "window" || lay.Bg == "monitor" || strings.HasSuffix(strings.ToLower(lay.Image), ".gif")
-		data := encode(render(&c), c.Rotate, moving)
+		limit := []int{34, 20, 70}[max(0, min(c.Detail, 2))] << 10
+		if moving {
+			limit = limit * 6 / 10
+		}
+		data := encodeSmall(render(&c), c.Rotate, limit)
+		useMedia(&c.Layouts[c.Active])
+		gap := time.Second / time.Duration(c.FPS)
+		if lay.Bg == "window" || lay.Bg == "monitor" {
+			gap = max(gap, 400*time.Millisecond)
+		}
 		liveMu.Lock()
 		preview = data
 		liveMu.Unlock()
@@ -179,9 +188,12 @@ func renderLoop() {
 			h.Write(data)
 			if h.Sum64() != lastHash || time.Since(lastSent) > 15*time.Second {
 				t := time.Now()
-				if err := dev.SendFrame(data); err != nil {
+				err := dev.SendFrame(data)
+				// give the cooler as long to draw a picture as it took to receive it
+				gap = max(gap, min(2*time.Since(t), 2*time.Second))
+				if err != nil {
 					fails++
-					logf("send failed (%d): %v", fails, err)
+					logf("send failed (%d): %v, %d KB", fails, err, len(data)>>10)
 					if fails >= 3 {
 						drop()
 						setStatus(false, "Lost the cooler screen. Reconnecting.")
@@ -196,7 +208,7 @@ func renderLoop() {
 				}
 			}
 		}
-		if d := time.Second/time.Duration(c.FPS) - time.Since(start); d > 0 {
+		if d := gap - time.Since(start); d > 0 {
 			time.Sleep(d)
 		} else {
 			time.Sleep(5 * time.Millisecond)
@@ -258,7 +270,7 @@ func handler() http.Handler {
 		b := preview
 		liveMu.RUnlock()
 		if c.Rotate { // the editor always shows the design upright
-			b = encode(render(&c), false, false)
+			b = encode(render(&c), false, 0)
 		}
 		w.Header().Set("Content-Type", "image/png")
 		w.Header().Set("Cache-Control", "no-store")
@@ -272,7 +284,7 @@ func handler() http.Handler {
 		liveMu.Unlock()
 		liveMu.RLock()
 		defer liveMu.RUnlock()
-		js(w, map[string]any{"video": videoProblem(), "online": online, "status": status, "sent": sentN, "ms": sendMs, "rgb": live, "sensors": getSnap().V, "images": imageList(), "fans": fanList(), "monitors": listMonitors()})
+		js(w, map[string]any{"video": videoProblem(), "song": songInfo(), "kb": float64(len(preview)) / 1024, "online": online, "status": status, "sent": sentN, "ms": sendMs, "rgb": live, "sensors": getSnap().V, "images": imageList(), "fans": fanList(), "monitors": listMonitors()})
 	})
 	m.HandleFunc("GET /icon.png", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
@@ -288,7 +300,7 @@ func handler() http.Handler {
 		c.Active, c.Brightness = i, 1
 		w.Header().Set("Content-Type", "image/png")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Write(encode(renderAs(&c, true), false, false))
+		w.Write(encode(renderAs(&c, true), false, 0))
 	})
 	m.HandleFunc("GET /api/templates", func(w http.ResponseWriter, r *http.Request) { js(w, templates()) })
 	m.HandleFunc("POST /api/preview", func(w http.ResponseWriter, r *http.Request) {
@@ -300,7 +312,7 @@ func handler() http.Handler {
 		}
 		c.Layouts, c.Active, c.Brightness = []Layout{l}, 0, 1
 		w.Header().Set("Content-Type", "image/png")
-		w.Write(encode(renderAs(&c, true), false, false))
+		w.Write(encode(renderAs(&c, true), false, 0))
 	})
 	playerRoutes(m)
 	m.HandleFunc("GET /api/update", func(w http.ResponseWriter, r *http.Request) { js(w, updateInfo()) })

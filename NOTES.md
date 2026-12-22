@@ -1,8 +1,7 @@
-- YouTube links and video files as the background
-- drag the background to move it, scroll to zoom
-- new flat look, new templates and a picker with 8 color sets
-- drag widgets onto the screen
-- new widgets: box, stacked clock, triple ring
-- updates itself from here (you can turn that off)
+- busy pictures are made smaller and sent slower, so the screen should stop flashing white. There is a Picture detail setting if it still does
+- Now playing shows the album cover, progress and a background color from the cover, and works with browsers and most players, not only Spotify
+- new templates, and no more color fades anywhere
+- windows and extra screens are one layout now
+- new widget styles: filled block, album cover
 
 Still a beta, only used on one PC with one DC360 Pro. The installer isn't signed, so Windows might warn you.

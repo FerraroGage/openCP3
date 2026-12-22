@@ -39,9 +39,22 @@ $p.Dispose(); $q.Dispose()
 # only reported: YouTube often refuses to play for GitHub's machines
 Get-Content "$env:LOCALAPPDATA\openCP3\log.txt" | Select-String "video yt"
 Write-Host "youtube: $($seen.Count) colors, brightness $([Math]::Round($sum / $n, 2)), $([Math]::Round(100 * $diff / $n))% of the picture changed in 6 seconds"
+# a song in Edge should show up with its title and cover
+$c.layouts = @($all | Where-Object name -eq 'Now playing'); $c.active = 0
+Invoke-RestMethod "$u/api/config" -Method Post -Headers $h -Body ($c | ConvertTo-Json -Depth 8) | Out-Null
+$page = 'file:///' + ((Resolve-Path testdata/song.html).Path -replace '\\', '/')
+Start-Process msedge "--user-data-dir=$env:TEMP\song --no-first-run --autoplay-policy=no-user-gesture-required --app=$page"
+for ($i = 0; $i -lt 25; $i++) { Start-Sleep 1; $s = Invoke-RestMethod "$u/api/status"; if ($s.song.cover) { break } }
+Write-Host "song: $($s.song | ConvertTo-Json -Compress), picture $([Math]::Round($s.kb)) KB"
+Invoke-WebRequest "$u/frame.png" -OutFile shots/song.png
+$b = [Drawing.Bitmap]::new((Resolve-Path shots/song.png).Path); $m = $b.GetPixel(120, 100); $b.Dispose()
+Write-Host "cover color $m"
+$okSong = $s.song.title -like 'Low Desert*' -and $s.song.artist -eq 'The Night Shift' -and $m.R -gt 180 -and $m.B -lt 90
+Get-Content "$env:LOCALAPPDATA\openCP3\log.txt" | Select-String 'now playing'
 # updating over a running copy
 Setup
 Start-Sleep 3
 Up | Out-Null
 if (!$ok) { throw 'the video did not show up on the screen' }
+if (!$okSong) { throw 'the song did not show up' }
 Write-Host 'all good'

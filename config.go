@@ -67,6 +67,7 @@ type Config struct {
 	Fahrenheit bool     `json:"fahrenheit"`
 	Autostart  bool     `json:"autostart"`
 	Paused     bool     `json:"paused"`
+	Detail     int      `json:"detail"` // picture detail: 0 normal, 1 low, 2 high
 	AutoUpdate bool     `json:"autoUpdate"`
 	Cycle      int      `json:"cycle"` // seconds per layout, 0 = off
 	Rules      []Rule   `json:"rules"`
@@ -79,7 +80,7 @@ type Config struct {
 }
 
 func defaults() Config {
-	c := Config{FPS: 5, Brightness: 1, Autostart: true, AutoUpdate: true, Rules: []Rule{}, NightFrom: 23, NightTo: 7, NightLevel: 0.3, GpuWarn: 85, Added: 4}
+	c := Config{FPS: 5, Brightness: 1, Autostart: true, AutoUpdate: true, Rules: []Rule{}, NightFrom: 23, NightTo: 7, NightLevel: 0.3, GpuWarn: 85, Added: 5}
 	for _, l := range templates() {
 		if l.Starter {
 			c.Layouts = append(c.Layouts, l)
@@ -158,8 +159,8 @@ func loadCfg() {
 			}
 		}
 	}
-	if c.Added < 4 {
-		c.Added = 4
+	if c.Added < 5 {
+		c.Added = 5
 		// swap starter layouts nobody has edited for the new set, and keep everything else
 		var old []Layout
 		json.Unmarshal(oldStarters, &old)
@@ -170,6 +171,16 @@ func loadCfg() {
 			same := false
 			for _, o := range old {
 				same = same || reflect.DeepEqual(l, o)
+			}
+			// two-color fades are gone, and windows and extra screens share one layout now
+			if l.Bg == "gradient" {
+				l.Bg = "color"
+			}
+			if len(l.Widgets) == 0 && (strings.HasPrefix(l.Name, "Window") || strings.HasPrefix(l.Name, "Extra screen")) && l.Image == "" && l.Video == "" {
+				same = true
+			}
+			if l.Name == "Now playing" && !same {
+				l.Name = "Now playing (old)"
 			}
 			if !same {
 				keep = append(keep, l)

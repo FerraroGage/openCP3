@@ -1,0 +1,4 @@
+<!doctype html><title>song</title><audio id="a" src="song.mp3" loop autoplay></audio><script>
+const c=document.createElement('canvas');c.width=c.height=300;const x=c.getContext('2d');x.fillStyle='#d65c34';x.fillRect(0,0,300,300);
+c.toBlob(b=>{navigator.mediaSession.metadata=new MediaMetadata({title:'Low Desert (Official Audio)',artist:'The Night Shift',artwork:[{src:URL.createObjectURL(b),sizes:'300x300',type:'image/png'}]});a.play()});
+</script>

@@ -273,27 +273,24 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 		s.Procs = []Proc{{Name: "Fallout4", CPU: 31}, {Name: "chrome", CPU: 12}, {Name: "Discord", CPU: 5}, {Name: "Spotify", CPU: 3}, {Name: "explorer", CPU: 1}}
 	}
 	img := image.NewRGBA(image.Rect(0, 0, LW, LH))
-	c1, c2 := hexc(l.C1, color.NRGBA{0, 0, 0, 255}), hexc(l.C2, color.NRGBA{0, 0, 0, 255})
+	c1 := hexc(l.C1, color.NRGBA{0, 0, 0, 255})
 	draw.Draw(img, img.Rect, image.NewUniform(c1), image.Point{}, draw.Src)
 	dc := gg.NewContextForRGBA(img)
 	textShadow = l.Shadow
 	grid, live := rgbNow()
 	switch l.Bg {
-	case "gradient", "rgb":
-		if l.Bg == "rgb" && live {
-			g := image.NewRGBA(image.Rect(0, 0, 6, 8))
-			for i := 0; i < 48; i++ {
-				g.SetRGBA(i%6, i/6, color.RGBA{grid[i*3], grid[i*3+1], grid[i*3+2], 255})
+	case "rgb":
+		if live {
+			r, g, b := 0, 0, 0
+			for i := 0; i < 144; i += 3 {
+				r, g, b = r+int(grid[i]), g+int(grid[i+1]), b+int(grid[i+2])
 			}
-			xdraw.BiLinear.Scale(img, img.Rect, g, g.Rect, xdraw.Src, nil)
-			break
+			draw.Draw(img, img.Rect, image.NewUniform(color.RGBA{uint8(r / 48), uint8(g / 48), uint8(b / 48), 255}), image.Point{}, draw.Src)
 		}
-		gr := gg.NewLinearGradient(0, 0, 60, LH)
-		gr.AddColorStop(0, c1)
-		gr.AddColorStop(1, c2)
-		dc.SetFillStyle(gr)
-		dc.DrawRectangle(0, 0, LW, LH)
-		dc.Fill()
+	case "album":
+		if m := nowPlaying(); m.Art != nil {
+			draw.Draw(img, img.Rect, image.NewUniform(m.Color), image.Point{}, draw.Src)
+		}
 	case "image":
 		loadPic(l.Image)
 		if p := pic.now(); p != nil {
@@ -452,23 +449,11 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 	case "text":
 		fitText(dc, l.Font, w.Text, w.Text, x, y, W, H, w.Align)
 		return
+	case "art":
+		drawArt(dc, nowPlaying(), col, x, y, W, H, w.Radius)
+		return
 	case "media":
-		song, artist := nowPlaying()
-		if song == "" {
-			song, artist = "Nothing playing", "Open Spotify"
-		}
-		dc.SetColor(col)
-		lines := wrap(dc, l.Font, song, W, H*0.34, 2)
-		lh := H * 0.36
-		if len(lines) == 1 {
-			fitText(dc, l.Font, lines[0], lines[0], x, y+H*0.18, W, H*0.36, w.Align)
-		} else {
-			for i, t := range lines {
-				fitText(dc, l.Font, t, t, x, y+float64(i)*lh, W, H*0.32, w.Align)
-			}
-		}
-		dc.SetColor(alpha(col, 0.72))
-		fitText(dc, l.Font, artist, artist, x, y+H*0.76, W, H*0.21, w.Align)
+		drawMedia(dc, l, w, nowPlaying(), col, x, y, W, H)
 		return
 	case "procs":
 		rows := max(1, int(H/27))
@@ -512,6 +497,35 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 	}
 	dimc := alpha(col, 0.72)
 	switch w.Style {
+	case "level":
+		if w.Type == "gputemp" || w.Type == "cputemp" {
+			name = map[string]string{"gputemp": "GPU TEMP", "cputemp": "CPU TEMP"}[w.Type]
+		}
+		// one solid block that fills up; the text flips color where the fill passes behind it
+		bgc := hexc(l.C1, color.NRGBA{0, 0, 0, 255})
+		tall := H > W*1.3
+		fx, fy, fw, fh := x, y, W*frac, H
+		if tall {
+			fx, fy, fw, fh = x, y+H*(1-frac), W, H*frac
+		}
+		words := func(q color.NRGBA) {
+			dc.SetColor(q)
+			if tall {
+				fitText(dc, l.Font, val+unit, probe, x+W*0.08, y+H-W*0.98, W*0.84, W*0.5, "center")
+				fitText(dc, l.Font, name, name, x+W*0.12, y+H-W*0.4, W*0.76, W*0.26, "center")
+			} else {
+				fitText(dc, l.Font, name, name, x+H*0.14, y+H*0.3, W*0.36, H*0.4, "left")
+				fitText(dc, l.Font, val+unit, probe, x+W*0.42, y+H*0.14, W*0.58-H*0.14, H*0.72, "right")
+			}
+		}
+		words(col)
+		dc.SetColor(col)
+		dc.DrawRectangle(math.Round(fx), math.Round(fy), math.Round(fw), math.Round(fh))
+		dc.Fill()
+		dc.DrawRectangle(math.Round(fx), math.Round(fy), math.Round(fw), math.Round(fh))
+		dc.Clip()
+		words(bgc)
+		dc.ResetClip()
 	case "ring":
 		r := math.Min(W, H)/2 - 1
 		lw := r * 0.17
@@ -679,33 +693,34 @@ func wrap(dc *gg.Context, fnt, s string, w, h float64, n int) []string {
 	return []string{strings.Join(words[:cut], " "), strings.Join(words[cut:], " ")}
 }
 
-var media struct {
-	at           time.Time
-	song, artist string
-}
-
-// nowPlaying reads the song from the music player's window title ("Artist - Song").
-func nowPlaying() (string, string) {
-	if time.Since(media.at) > 2*time.Second {
-		media.at, media.song, media.artist = time.Now(), "", ""
-		for _, w := range listWindows() {
-			if w.Exe == "spotify.exe" || w.Exe == "spotifast.exe" {
-				if a, s, ok := strings.Cut(w.Title, " - "); ok {
-					media.artist, media.song = a, s
-				}
-			}
-		}
-	}
-	return media.song, media.artist
-}
-
 type buf struct{ b []byte }
 
 func (b *buf) Write(p []byte) (int, error) { b.b = append(b.b, p...); return len(p), nil }
 
+// The cooler unpacks each picture on a slow chip. Big ones make it stop answering and flash white,
+// so pictures are kept under a size: pixels that almost match a neighbor copy it, a bit more loosely
+// each round, until the file is small enough. Text and flat areas are not affected.
+var lastTol int
+
+func encodeSmall(img *image.RGBA, rotate bool, limit int) []byte {
+	b := encode(img, rotate, 0)
+	if len(b) <= limit {
+		lastTol = 0
+		return b
+	}
+	tols := []int{4, 8, 13, 19, 27, 37, 50, 70, 100}
+	for i := max(0, lastTol-1); i < len(tols); i++ {
+		lastTol = i
+		if b = encode(img, rotate, tols[i]); len(b) <= limit {
+			break
+		}
+	}
+	return b
+}
+
 // The official app always sends RGBA. Go drops the alpha channel from fully opaque images, so one
 // corner pixel is left at 254/255 to keep the same pixel format.
-func encode(img *image.RGBA, rotate, coarse bool) []byte {
+func encode(img *image.RGBA, rotate bool, tol int) []byte {
 	n := image.NewNRGBA(img.Rect)
 	copy(n.Pix, img.Pix)
 	if rotate {
@@ -719,11 +734,22 @@ func encode(img *image.RGBA, rotate, coarse bool) []byte {
 	for i := 3; i < len(n.Pix); i += 4 {
 		n.Pix[i] = 255
 	}
-	if coarse {
-		for i := range n.Pix {
-			if i%4 != 3 {
-				v := int(n.Pix[i]) + 4
-				n.Pix[i] = uint8(min(v, 255)) & 0xf8
+	if tol > 0 {
+		p, st := n.Pix, n.Stride
+		near := func(a, b int) bool {
+			for k := 0; k < 3; k++ {
+				if d := int(p[a+k]) - int(p[b+k]); d > tol || d < -tol {
+					return false
+				}
+			}
+			return true
+		}
+		for i := 4; i < len(p); i += 4 {
+			switch {
+			case i >= st && near(i, i-st):
+				copy(p[i:i+3], p[i-st:i-st+3])
+			case i%st != 0 && near(i, i-4):
+				copy(p[i:i+3], p[i-4:i-1])
 			}
 		}
 	}

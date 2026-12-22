@@ -18,10 +18,10 @@ The installer isn't signed, so Windows might warn you about it or block it. You 
 
 ![layouts](docs/layouts.png)
 
-- CPU load, GPU load and temp, RAM, VRAM, disk, network, top apps, clock, date, text, and the current Spotify song
-- numbers, bars, blocks, rings or graphs
+- CPU load, GPU load and temp, RAM, VRAM, disk, network, top apps, clock, date, text, and what is playing, with the album cover (Spotify, browsers and most players)
+- numbers, bars, blocks, filled blocks, rings or graphs
 - pictures, GIFs, a YouTube link, a video file or a live window as the background. Drag it around and scroll to zoom
-- 16 templates to start from, in any of 8 color sets
+- 14 templates to start from, in any of 8 color sets
 - drag widgets, pictures and video links straight onto the screen
 - switch layouts when a game or app is running
 - slideshow, and dimming at night
@@ -48,6 +48,10 @@ It checks the releases here once a day and installs a new one when the editor is
 ## Video backgrounds
 
 A video plays muted in a hidden Edge window using YouTube's normal embed player, and the app copies the picture from there. Nothing is downloaded. Some videos don't allow embedding and won't play. The screen's cable is slow, so expect a few frames a second.
+
+## White flashes
+
+The cooler gets overwhelmed when a lot of the picture changes, and flashes white. The app simplifies busy pictures and slows down to avoid that. If you still see it, set Picture detail to Low in Settings.
 
 ## Building
 
