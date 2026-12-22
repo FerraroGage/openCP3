@@ -27,6 +27,17 @@ $l = $b.GetPixel(30, 160); $r = $b.GetPixel(210, 160); $b.Dispose()
 Write-Host "left $l right $r"
 $ok = $l.R -gt 180 -and $l.B -lt 90 -and $r.B -gt 180 -and $r.R -lt 90
 Show 'yt:aqz-KE-bpKQ' 'youtube' 20
+Start-Sleep 6
+Invoke-WebRequest "$u/frame.png" -OutFile shots/youtube2.png
+$p = [Drawing.Bitmap]::new((Resolve-Path shots/youtube.png).Path); $q = [Drawing.Bitmap]::new((Resolve-Path shots/youtube2.png).Path)
+$seen = @{}; $diff = 0; $n = 0; $sum = 0
+for ($y = 4; $y -lt 320; $y += 8) { for ($x = 4; $x -lt 240; $x += 8) {
+  $m = $p.GetPixel($x, $y); $k = $q.GetPixel($x, $y); $n++; $seen["$m"] = 1; $sum += $m.GetBrightness()
+  if ([Math]::Abs($m.R - $k.R) + [Math]::Abs($m.G - $k.G) + [Math]::Abs($m.B - $k.B) -gt 24) { $diff++ }
+} }
+$p.Dispose(); $q.Dispose()
+# only reported: YouTube often refuses to play for GitHub's machines
+Write-Host "youtube: $($seen.Count) colors, brightness $([Math]::Round($sum / $n, 2)), $([Math]::Round(100 * $diff / $n))% of the picture changed in 6 seconds"
 # updating over a running copy
 Setup
 Start-Sleep 3
