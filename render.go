@@ -1,0 +1,642 @@
+package main
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/gif"
+	_ "image/jpeg"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/fogleman/gg"
+	"github.com/golang/freetype/truetype"
+	xdraw "golang.org/x/image/draw"
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/gofont/gobold"
+)
+
+const LW, LH = 240, 320
+
+var fontFiles = map[string]string{"Bahnschrift": "bahnschrift.ttf", "Segoe UI": "segoeuib.ttf", "Consolas": "consolab.ttf", "Impact": "impact.ttf", "Georgia": "georgiab.ttf", "Comic Sans": "comicbd.ttf"}
+var fonts = map[string]*truetype.Font{}
+var faces = map[string]font.Face{}
+
+func face(name string, size float64) font.Face {
+	size = math.Max(6, math.Round(size*2)/2)
+	key := fmt.Sprint(name, size)
+	if f, ok := faces[key]; ok {
+		return f
+	}
+	t, ok := fonts[name]
+	if !ok {
+		if f, has := fontFiles[name]; has {
+			if b, err := os.ReadFile(filepath.Join(os.Getenv("WINDIR"), "Fonts", f)); err == nil {
+				t, _ = truetype.Parse(b)
+			}
+		}
+		if t == nil {
+			t, _ = truetype.Parse(gobold.TTF)
+		}
+		fonts[name] = t
+	}
+	if len(faces) > 300 {
+		faces = map[string]font.Face{}
+	}
+	f := truetype.NewFace(t, &truetype.Options{Size: size, DPI: 72})
+	faces[key] = f
+	return f
+}
+
+func hexc(s string, def color.NRGBA) color.NRGBA {
+	s = strings.TrimPrefix(s, "#")
+	if n, err := strconv.ParseUint(s, 16, 32); err == nil && len(s) == 6 {
+		return color.NRGBA{uint8(n >> 16), uint8(n >> 8), uint8(n), 255}
+	}
+	return def
+}
+func alpha(c color.NRGBA, a float64) color.NRGBA { c.A = uint8(a * 255); return c }
+
+// ---- colours arriving from SignalRGB: a 6x8 grid of RGB triplets
+var (
+	rgbMu   sync.Mutex
+	rgbGrid []byte
+	rgbAt   time.Time
+)
+
+func rgbNow() ([]byte, bool) {
+	rgbMu.Lock()
+	defer rgbMu.Unlock()
+	return rgbGrid, len(rgbGrid) == 144 && time.Since(rgbAt) < 5*time.Second
+}
+
+// ---- image / gif background cache
+type picture struct {
+	key    string
+	frames []*image.RGBA
+	delays []int
+	total  int
+}
+
+var pics = map[string]*picture{}
+var pic *picture = &picture{}
+
+func fitInto(src image.Image, fit string) *image.RGBA {
+	dst := image.NewRGBA(image.Rect(0, 0, LW, LH))
+	b := src.Bounds()
+	if b.Empty() {
+		return dst
+	}
+	sx, sy := float64(LW)/float64(b.Dx()), float64(LH)/float64(b.Dy())
+	s := math.Max(sx, sy)
+	if fit == "fit" {
+		s = math.Min(sx, sy)
+	}
+	w, h := int(math.Round(float64(b.Dx())*s)), int(math.Round(float64(b.Dy())*s))
+	x, y := (LW-w)/2, (LH-h)/2
+	xdraw.BiLinear.Scale(dst, image.Rect(x, y, x+w, y+h), src, b, xdraw.Src, nil)
+	return dst
+}
+
+func loadPic(name, fit string) {
+	key := name + fit
+	if p, ok := pics[key]; ok {
+		pic = p
+		return
+	}
+	if len(pics) > 5 {
+		pics = map[string]*picture{}
+	}
+	pic = &picture{key: key}
+	pics[key] = pic
+	p := filepath.Join(dataDir(), "images", filepath.Base(name))
+	f, err := os.Open(p)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	if strings.HasSuffix(strings.ToLower(name), ".gif") {
+		g, err := gif.DecodeAll(f)
+		if err != nil {
+			return
+		}
+		canvas := image.NewRGBA(image.Rect(0, 0, g.Config.Width, g.Config.Height))
+		for i, fr := range g.Image {
+			if i >= 300 {
+				break
+			}
+			var prev *image.RGBA
+			if g.Disposal[i] == gif.DisposalPrevious {
+				prev = image.NewRGBA(canvas.Rect)
+				copy(prev.Pix, canvas.Pix)
+			}
+			draw.Draw(canvas, fr.Bounds(), fr, fr.Bounds().Min, draw.Over)
+			pic.frames = append(pic.frames, fitInto(canvas, fit))
+			d := g.Delay[i]
+			if d < 2 {
+				d = 10
+			}
+			pic.delays = append(pic.delays, d*10)
+			pic.total += d * 10
+			if g.Disposal[i] == gif.DisposalBackground {
+				draw.Draw(canvas, fr.Bounds(), image.Transparent, image.Point{}, draw.Src)
+			} else if prev != nil {
+				canvas = prev
+			}
+		}
+		return
+	}
+	if im, _, err := image.Decode(f); err == nil {
+		pic.frames = []*image.RGBA{fitInto(im, fit)}
+	}
+}
+
+func (p *picture) now() *image.RGBA {
+	if len(p.frames) == 0 {
+		return nil
+	}
+	if len(p.frames) == 1 || p.total == 0 {
+		return p.frames[0]
+	}
+	t := int(time.Now().UnixMilli() % int64(p.total))
+	for i, d := range p.delays {
+		if t < d {
+			return p.frames[i]
+		}
+		t -= d
+	}
+	return p.frames[0]
+}
+
+var metricName = map[string]string{"cpu": "CPU", "cputemp": "CPU", "gpu": "GPU", "gputemp": "GPU", "ram": "RAM", "vram": "VRAM", "disk": "DISK C", "down": "DOWN", "up": "UP", "pump": "PUMP", "fan": "FAN"}
+
+// what a widget reads: pumps and fans can point at one chosen sensor
+func (w *Widget) source() string {
+	if (w.Type == "pump" || w.Type == "fan") && w.Sensor != "" {
+		return "fan:" + w.Sensor
+	}
+	return w.Type
+}
+
+func fitText2(dc *gg.Context, s string) {
+	dc.SetColor(color.White)
+	fitText(dc, "Segoe UI", s, s, 16, 145, 208, 22, "center")
+}
+
+func metric(c *Config, s *Snapshot, t string) (val, unit string, frac float64) {
+	v, ok := s.V[t]
+	if !ok {
+		return "--", "", 0
+	}
+	if t == "pump" || t == "fan" || strings.HasPrefix(t, "fan:") {
+		return fmt.Sprintf("%.0f", v), "RPM", v / 3500
+	}
+	switch t {
+	case "cputemp", "gputemp":
+		frac = v / 100
+		if c.Fahrenheit {
+			v = v*9/5 + 32
+		}
+		return fmt.Sprintf("%.0f", v), "°", frac
+	case "down", "up": // bytes per second, on a log scale up to ~125 MB/s
+		frac = math.Log10(1+v/1000) / 5.1
+		if v >= 1e6 {
+			return fmt.Sprintf("%.1f", v/1e6), "MB/s", frac
+		}
+		return fmt.Sprintf("%.0f", v/1e3), "KB/s", frac
+	}
+	return fmt.Sprintf("%.0f", v), "%", v / 100
+}
+
+var textShadow bool // drop shadow for text on busy backgrounds
+
+// fitted text: as large as the box allows
+func fitText(dc *gg.Context, fnt, s, probe string, x, y, w, h float64, align string) {
+	size := h * 1.05
+	dc.SetFontFace(face(fnt, size))
+	if tw, _ := dc.MeasureString(probe); tw > w && tw > 0 {
+		size *= w / tw
+		dc.SetFontFace(face(fnt, size-0.5))
+	}
+	ax, px := 0.0, x
+	if align == "center" {
+		ax, px = 0.5, x+w/2
+	} else if align == "right" {
+		ax, px = 1, x+w
+	}
+	// centre on cap height so digits sit in the middle of the box
+	if textShadow {
+		dc.Push()
+		dc.SetRGBA(0, 0, 0, 0.6)
+		dc.DrawStringAnchored(s, px+1.5, y+h/2+size*0.36+1.5, ax, 0)
+		dc.Pop()
+	}
+	dc.DrawStringAnchored(s, px, y+h/2+size*0.36, ax, 0)
+}
+
+var renderMu sync.Mutex // guards the font, image and capture caches
+
+func render(c *Config) *image.RGBA { return renderAs(c, false) }
+
+func renderAs(c *Config, thumb bool) *image.RGBA {
+	renderMu.Lock()
+	defer renderMu.Unlock()
+	l := &c.Layouts[c.Active]
+	s := getSnap()
+	img := image.NewRGBA(image.Rect(0, 0, LW, LH))
+	c1, c2 := hexc(l.C1, color.NRGBA{0, 0, 0, 255}), hexc(l.C2, color.NRGBA{0, 0, 0, 255})
+	draw.Draw(img, img.Rect, image.NewUniform(c1), image.Point{}, draw.Src)
+	dc := gg.NewContextForRGBA(img)
+	textShadow = l.Shadow
+	grid, live := rgbNow()
+	switch l.Bg {
+	case "gradient", "rgb":
+		if l.Bg == "rgb" && live {
+			g := image.NewRGBA(image.Rect(0, 0, 6, 8))
+			for i := 0; i < 48; i++ {
+				g.SetRGBA(i%6, i/6, color.RGBA{grid[i*3], grid[i*3+1], grid[i*3+2], 255})
+			}
+			xdraw.BiLinear.Scale(img, img.Rect, g, g.Rect, xdraw.Src, nil)
+			break
+		}
+		gr := gg.NewLinearGradient(0, 0, 60, LH)
+		gr.AddColorStop(0, c1)
+		gr.AddColorStop(1, c2)
+		dc.SetFillStyle(gr)
+		dc.DrawRectangle(0, 0, LW, LH)
+		dc.Fill()
+	case "image":
+		loadPic(l.Image, l.Fit)
+		if p := pic.now(); p != nil {
+			draw.Draw(img, img.Rect, p, image.Point{}, draw.Over)
+		}
+	case "window":
+		if thumb {
+			break
+		}
+		if w := captureWindow(l.Window, l.WinExe); w != nil {
+			draw.Draw(img, img.Rect, fitInto(w, l.Fit), image.Point{}, draw.Over)
+		} else {
+			dc.SetColor(color.White)
+			msg := "Pick a window"
+			if l.Window != "" {
+				msg = "Window is closed or minimized"
+			}
+			fitText(dc, "Segoe UI", msg, msg, 16, 145, 208, 22, "center")
+		}
+	}
+	if thumb && (l.Bg == "monitor" || l.Bg == "window") && len(l.Widgets) == 0 {
+		dc.SetColor(color.NRGBA{120, 140, 170, 255})
+		dc.SetLineWidth(8)
+		dc.DrawRoundedRectangle(50, 95, 140, 100, 8)
+		dc.Stroke()
+		dc.DrawRectangle(50, 95, 140, 22)
+		dc.Fill()
+	}
+	if l.Bg == "monitor" && !thumb {
+		if m := captureMonitor(l.Monitor, l.Fit); m != nil {
+			draw.Draw(img, img.Rect, m, image.Point{}, draw.Over)
+		} else {
+			fitText2(dc, "No extra screen yet")
+		}
+	}
+	if l.Dim > 0 {
+		dc.SetColor(color.NRGBA{0, 0, 0, uint8(math.Min(l.Dim, 1) * 255)})
+		dc.DrawRectangle(0, 0, LW, LH)
+		dc.Fill()
+	}
+	accent := hexc(l.Accent, color.NRGBA{255, 255, 255, 255})
+	if l.Follow && live {
+		var r, g, b int
+		for i := 0; i < 144; i += 3 {
+			r, g, b = r+int(grid[i]), g+int(grid[i+1]), b+int(grid[i+2])
+		}
+		// keep it readable: lift to full value
+		if m := max(r, g, b); m > 0 {
+			accent = color.NRGBA{uint8(r * 255 / m), uint8(g * 255 / m), uint8(b * 255 / m), 255}
+		}
+	}
+	for i := range l.Widgets {
+		drawWidget(dc, c, l, &l.Widgets[i], &s, accent)
+	}
+	textShadow = false
+	if t, ok := s.V["gputemp"]; ok && c.GpuWarn > 0 && t >= float64(c.GpuWarn) && !thumb {
+		dc.SetColor(color.NRGBA{190, 20, 20, 255})
+		dc.DrawRectangle(0, LH-44, LW, 44)
+		dc.Fill()
+		dc.SetColor(color.White)
+		_, u, _ := metric(c, &s, "gputemp")
+		v, _, _ := metric(c, &s, "gputemp")
+		msg := "GPU hot: " + v + u
+		fitText(dc, "Segoe UI", msg, msg, 10, LH-37, LW-20, 30, "center")
+	}
+	if c.Brightness < 1 {
+		for i := range img.Pix {
+			if i%4 != 3 {
+				img.Pix[i] = uint8(float64(img.Pix[i]) * c.Brightness)
+			}
+		}
+	}
+	return img
+}
+
+func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, accent color.NRGBA) {
+	col := hexc(w.Color, accent)
+	x, y, W, H := w.X, w.Y, math.Max(w.W, 8), math.Max(w.H, 8)
+	dc.SetColor(col)
+	switch w.Type {
+	case "clock":
+		if w.Style == "analog" {
+			analog(dc, x+W/2, y+H/2, math.Min(W, H)/2-2, col)
+			return
+		}
+		f, probe := "3:04 PM", "10:08 PM"
+		if c.H24 {
+			f, probe = "15:04", "20:08"
+		} else if W/H < 3.4 { // no room for AM/PM
+			f, probe = "3:04", "10:08"
+		}
+		fitText(dc, l.Font, time.Now().Format(f), probe, x, y, W, H, w.Align)
+		return
+	case "date":
+		t := time.Now().Format("Mon, Jan 2")
+		fitText(dc, l.Font, t, "Wed, Nov 28", x, y, W, H, w.Align)
+		return
+	case "text":
+		fitText(dc, l.Font, w.Text, w.Text, x, y, W, H, w.Align)
+		return
+	case "media":
+		song, artist := nowPlaying()
+		if song == "" {
+			song, artist = "Nothing playing", "Open Spotify"
+		}
+		dc.SetColor(col)
+		lines := wrap(dc, l.Font, song, W, H*0.34, 2)
+		lh := H * 0.36
+		if len(lines) == 1 {
+			fitText(dc, l.Font, lines[0], lines[0], x, y+H*0.18, W, H*0.36, w.Align)
+		} else {
+			for i, t := range lines {
+				fitText(dc, l.Font, t, t, x, y+float64(i)*lh, W, H*0.32, w.Align)
+			}
+		}
+		dc.SetColor(alpha(col, 0.72))
+		fitText(dc, l.Font, artist, artist, x, y+H*0.76, W, H*0.21, w.Align)
+		return
+	case "procs":
+		rows := max(1, int(H/27))
+		rh := H / float64(rows)
+		for i := 0; i < rows && i < len(s.Procs); i++ {
+			p, ry := s.Procs[i], y+float64(i)*rh
+			dc.SetColor(alpha(col, 0.16))
+			dc.DrawRectangle(x, ry, math.Max(2, W*math.Min(1, p.CPU/100)), rh-4)
+			dc.Fill()
+			dc.SetColor(col)
+			n := strings.TrimSuffix(p.Name, ".exe")
+			dc.SetFontFace(face(l.Font, math.Min(rh*0.58, 18)))
+			for len(n) > 3 {
+				if tw, _ := dc.MeasureString(n); tw <= W*0.7 {
+					break
+				}
+				r := []rune(n)
+				n = string(r[:len(r)-1])
+			}
+			dc.DrawStringAnchored(n, x+5, ry+(rh-4)/2, 0, 0.36)
+			dc.DrawStringAnchored(fmt.Sprintf("%.0f%%", p.CPU), x+W-5, ry+(rh-4)/2, 1, 0.36)
+		}
+		return
+	}
+	val, unit, frac := metric(c, s, w.source())
+	frac = math.Max(0, math.Min(1, frac))
+	name := metricName[w.Type]
+	probe := "100" + unit
+	if unit == "MB/s" || unit == "KB/s" {
+		probe = "88.8 " + unit
+		unit = " " + unit
+	}
+	if w.Type == "pump" || w.Type == "fan" {
+		probe, unit = "8888", ""
+		if w.Style == "bar" || w.Style == "graph" {
+			probe, unit = "8888 RPM", " RPM"
+		}
+		if val == "--" {
+			unit = ""
+		}
+	}
+	dimc := alpha(col, 0.72)
+	switch w.Style {
+	case "ring":
+		r := math.Min(W, H)/2 - 1
+		lw := r * 0.17
+		cx, cy := x+W/2, y+H/2
+		a0, a1 := gg.Radians(130), gg.Radians(410)
+		dc.SetLineWidth(lw)
+		dc.SetLineCapRound()
+		dc.SetColor(alpha(col, 0.18))
+		dc.DrawArc(cx, cy, r-lw/2, a0, a1)
+		dc.Stroke()
+		if frac > 0.004 {
+			dc.SetColor(col)
+			dc.DrawArc(cx, cy, r-lw/2, a0, a0+(a1-a0)*frac)
+			dc.Stroke()
+		}
+		dc.SetColor(col)
+		fitText(dc, l.Font, val+unit, probe, cx-r*0.66, cy-r*0.36, r*1.32, r*0.68, "center")
+		if w.Label {
+			dc.SetColor(dimc)
+			fitText(dc, l.Font, name, name, cx-r*0.5, cy+r*0.62, r, r*0.27, "center")
+		}
+	case "bar":
+		bh := math.Max(5, H*0.26)
+		th := H - bh - 4
+		if w.Label {
+			dc.SetColor(dimc)
+			fitText(dc, l.Font, name, name, x, y, W*0.45, th*0.8, "left")
+		}
+		dc.SetColor(col)
+		fitText(dc, l.Font, val+unit, probe, x+W*0.45, y, W*0.55, th, "right")
+		dc.SetColor(alpha(col, 0.2))
+		dc.DrawRoundedRectangle(x, y+H-bh, W, bh, bh/2)
+		dc.Fill()
+		dc.SetColor(col)
+		dc.DrawRoundedRectangle(x, y+H-bh, math.Max(bh, W*frac), bh, bh/2)
+		dc.Fill()
+	case "blocks":
+		bh := H * 0.42
+		th := H - bh - 5
+		if w.Label {
+			dc.SetColor(dimc)
+			fitText(dc, l.Font, name, name, x, y, W*0.45, th*0.8, "left")
+		}
+		dc.SetColor(col)
+		fitText(dc, l.Font, val+unit, probe, x+W*0.45, y, W*0.55, th, "right")
+		n := max(4, int(W/13))
+		step := W / float64(n)
+		on := int(math.Round(frac * float64(n)))
+		for i := 0; i < n; i++ {
+			dc.SetColor(alpha(col, 0.16))
+			if i < on {
+				dc.SetColor(col)
+			}
+			dc.DrawRectangle(x+float64(i)*step, y+H-bh, step-3, bh)
+			dc.Fill()
+		}
+	case "graph":
+		th := math.Min(26, H*0.34)
+		if w.Label {
+			dc.SetColor(dimc)
+			fitText(dc, l.Font, name, name, x, y, W*0.5, th*0.8, "left")
+		}
+		dc.SetColor(col)
+		fitText(dc, l.Font, val+unit, probe, x+W*0.45, y, W*0.55, th, "right")
+		h := s.Hist[w.source()]
+		gy, gh := y+th+4, H-th-4
+		cc := *c
+		if len(h) > 1 {
+			step := W / 59
+			px := x + W - step*float64(len(h)-1)
+			sx := px
+			pts := make([][2]float64, len(h))
+			for i, v := range h {
+				_, _, fr := metric(&cc, &Snapshot{V: map[string]float64{w.source(): v}}, w.source())
+				pts[i] = [2]float64{px, gy + gh - 1.5 - (gh-3)*math.Max(0, math.Min(1, fr))}
+				px += step
+			}
+			dc.MoveTo(sx, gy+gh)
+			for _, p := range pts {
+				dc.LineTo(p[0], p[1])
+			}
+			dc.LineTo(x+W, gy+gh)
+			dc.ClosePath()
+			dc.SetColor(alpha(col, 0.2))
+			dc.Fill()
+			dc.SetLineWidth(2)
+			for _, p := range pts {
+				dc.LineTo(p[0], p[1])
+			}
+			dc.SetColor(col)
+			dc.Stroke()
+		}
+		dc.SetColor(alpha(col, 0.35))
+		dc.DrawRectangle(x, gy+gh-1, W, 1)
+		dc.Fill()
+	default:
+		lh := 0.0
+		if w.Label {
+			lh = H * 0.24
+			dc.SetColor(dimc)
+			fitText(dc, l.Font, name, name, x, y, W, lh*0.9, w.Align)
+		}
+		dc.SetColor(col)
+		fitText(dc, l.Font, val+unit, probe, x, y+lh, W, H-lh, w.Align)
+	}
+}
+
+func analog(dc *gg.Context, cx, cy, r float64, col color.NRGBA) {
+	at := func(turn, d float64) (float64, float64) {
+		a := turn*2*math.Pi - math.Pi/2
+		return cx + math.Cos(a)*d, cy + math.Sin(a)*d
+	}
+	dc.SetLineCapRound()
+	for i := 0; i < 60; i++ {
+		in, w, a := r*0.95, 1.2, 0.4
+		if i%5 == 0 {
+			in, w, a = r*0.86, 3.2, 0.95
+		}
+		x0, y0 := at(float64(i)/60, in)
+		x1, y1 := at(float64(i)/60, r)
+		dc.SetColor(alpha(col, a))
+		dc.SetLineWidth(w)
+		dc.DrawLine(x0, y0, x1, y1)
+		dc.Stroke()
+	}
+	t := time.Now()
+	m := float64(t.Minute()) + float64(t.Second())/60
+	hand := func(turn, d, w float64) {
+		x1, y1 := at(turn, d)
+		dc.SetLineWidth(w)
+		dc.DrawLine(cx, cy, x1, y1)
+		dc.Stroke()
+	}
+	dc.SetColor(col)
+	hand((float64(t.Hour()%12)+m/60)/12, r*0.52, r*0.085)
+	hand(m/60, r*0.8, r*0.05)
+	dc.SetColor(color.NRGBA{217, 84, 60, 255})
+	hand(float64(t.Second())/60, r*0.84, r*0.02)
+	dc.DrawCircle(cx, cy, r*0.055)
+	dc.Fill()
+}
+
+// wrap splits a title into at most n lines at a space, only when it would get too small on one.
+func wrap(dc *gg.Context, fnt, s string, w, h float64, n int) []string {
+	dc.SetFontFace(face(fnt, h))
+	if tw, _ := dc.MeasureString(s); tw <= w*1.25 || n < 2 {
+		return []string{s}
+	}
+	words := strings.Fields(s)
+	best, cut := math.MaxFloat64, 0
+	for i := 1; i < len(words); i++ {
+		a, _ := dc.MeasureString(strings.Join(words[:i], " "))
+		b, _ := dc.MeasureString(strings.Join(words[i:], " "))
+		if m := math.Max(a, b); m < best {
+			best, cut = m, i
+		}
+	}
+	if cut == 0 {
+		return []string{s}
+	}
+	return []string{strings.Join(words[:cut], " "), strings.Join(words[cut:], " ")}
+}
+
+var media struct {
+	at           time.Time
+	song, artist string
+}
+
+// nowPlaying reads the song from the music player's window title ("Artist - Song").
+func nowPlaying() (string, string) {
+	if time.Since(media.at) > 2*time.Second {
+		media.at, media.song, media.artist = time.Now(), "", ""
+		for _, w := range listWindows() {
+			if w.Exe == "spotify.exe" || w.Exe == "spotifast.exe" {
+				if a, s, ok := strings.Cut(w.Title, " - "); ok {
+					media.artist, media.song = a, s
+				}
+			}
+		}
+	}
+	return media.song, media.artist
+}
+
+type buf struct{ b []byte }
+
+func (b *buf) Write(p []byte) (int, error) { b.b = append(b.b, p...); return len(p), nil }
+
+// The official app always sends RGBA. Go drops the alpha channel from fully opaque images, so one
+// corner pixel is left at 254/255 to keep the same pixel format.
+func encode(img *image.RGBA, rotate bool) []byte {
+	n := image.NewNRGBA(img.Rect)
+	copy(n.Pix, img.Pix)
+	if rotate {
+		p := n.Pix
+		for i, j := 0, len(p)-4; i < j; i, j = i+4, j-4 {
+			for k := 0; k < 4; k++ {
+				p[i+k], p[j+k] = p[j+k], p[i+k]
+			}
+		}
+	}
+	for i := 3; i < len(n.Pix); i += 4 {
+		n.Pix[i] = 255
+	}
+	n.Pix[3] = 254
+	var b buf
+	(&png.Encoder{CompressionLevel: png.DefaultCompression}).Encode(&b, n)
+	return b.b
+}

@@ -1,0 +1,68 @@
+; Build: GOOS=windows go build -trimpath -ldflags "-H windowsgui -s -w" -o openCP3.exe . && makensis installer/openCP3.nsi
+Unicode true
+!include MUI2.nsh
+!define VER "2.1.0"
+Name "openCP3"
+OutFile "..\openCP3-Setup.exe"
+InstallDir "$LOCALAPPDATA\Programs\openCP3"
+RequestExecutionLevel user   ; per-user install, no admin prompt
+SetCompressor /SOLID lzma
+!define MUI_ICON "..\app.ico"
+!define MUI_UNICON "..\app.ico"
+!define UN "Software\Microsoft\Windows\CurrentVersion\Uninstall\openCP3"
+!define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
+!define MUI_WELCOMEPAGE_TEXT "This installs openCP3 ${VER} (beta), an unofficial app for the screen on PCCooler DC360 Pro coolers.$\r$\n$\r$\nQuit the official CPS app first. Only one app can use the cooler's screen at a time.$\r$\n$\r$\nopenCP3 only draws on the screen. It does not control your pump or fans."
+!define MUI_FINISHPAGE_RUN "$INSTDIR\openCP3.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "Open openCP3"
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "..\LICENSE"
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+VIProductVersion "${VER}.0"
+VIAddVersionKey "ProductName" "openCP3"
+VIAddVersionKey "FileDescription" "openCP3 installer"
+VIAddVersionKey "FileVersion" "${VER}"
+VIAddVersionKey "LegalCopyright" "MIT License"
+
+Section
+  nsExec::Exec 'taskkill /IM openCP3.exe /F'
+  nsExec::Exec 'taskkill /IM CoolerScreen.exe /F'
+  Sleep 800
+  SetOutPath "$INSTDIR"
+  File "..\openCP3.exe"
+  File "..\LICENSE"
+  File "..\THIRD_PARTY.txt"
+  CreateShortcut "$SMPROGRAMS\openCP3.lnk" "$INSTDIR\openCP3.exe"
+  ; replace the app's earlier name
+  Delete "$SMPROGRAMS\Cooler Screen.lnk"
+  Delete "$LOCALAPPDATA\Programs\CoolerScreen\CoolerScreen.exe"
+  Delete "$LOCALAPPDATA\Programs\CoolerScreen\CoolerScreen-new.exe"
+  DeleteRegValue HKCU "${RUNKEY}" "CoolerScreen"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  WriteRegStr HKCU "${UN}" "DisplayName" "openCP3"
+  WriteRegStr HKCU "${UN}" "DisplayVersion" "${VER}"
+  WriteRegStr HKCU "${UN}" "Publisher" "openCP3"
+  WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\openCP3.exe"
+  WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegDWORD HKCU "${UN}" "NoModify" 1
+  WriteRegDWORD HKCU "${UN}" "NoRepair" 1
+SectionEnd
+
+Section Uninstall
+  nsExec::Exec 'taskkill /IM openCP3.exe /F'
+  Sleep 800
+  Delete "$INSTDIR\openCP3.exe"
+  Delete "$INSTDIR\LICENSE"
+  Delete "$INSTDIR\THIRD_PARTY.txt"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
+  Delete "$SMPROGRAMS\openCP3.lnk"
+  DeleteRegValue HKCU "${RUNKEY}" "openCP3"
+  DeleteRegKey HKCU "${UN}"
+  MessageBox MB_YESNO|MB_ICONQUESTION "Also delete your layouts and pictures?" /SD IDNO IDNO keep
+  RMDir /r "$LOCALAPPDATA\openCP3"
+  keep:
+SectionEnd

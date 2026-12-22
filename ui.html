@@ -1,0 +1,143 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>openCP3</title><link rel="icon" href="/icon.png">
+<style>
+/* The room takes its colour from whatever is on the cooler: --tint and --lit follow the current layout. */
+:root{--tint:#1b1230;--lit:#c79bff;--bg:color-mix(in oklab,var(--tint) 34%,#1c2027);--side:color-mix(in oklab,var(--tint) 24%,#252a33);--field:color-mix(in oklab,var(--tint) 18%,#12151a);--line:color-mix(in oklab,var(--tint) 16%,#434a57);--ink:#f2f0ea;--mute:#b9bdc6;--bad:#ffab9b;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 Bahnschrift,"DIN Alternate","Segoe UI",sans-serif;display:grid;grid-template:auto 1fr/236px minmax(430px,1fr) 330px;overflow:hidden;transition:background .5s}
+header{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:11px 18px;border-bottom:1px solid var(--line)}
+header img{width:26px;height:26px}h1{font-size:19px;font-weight:600;margin:0}h2{font-size:16px;font-weight:600;margin:0 0 9px}
+#stat{color:var(--mute);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#stat.bad{color:var(--bad)}
+aside{overflow:auto;background:var(--side);transition:background .5s;scrollbar-width:thin}
+#left{border-right:1px solid var(--line);padding:16px}#right{border-left:1px solid var(--line)}
+button,select,input{font:inherit;color:inherit}
+button{background:none;border:1px solid var(--line);padding:5px 11px;border-radius:4px;cursor:pointer}button:hover:not(:disabled){border-color:var(--ink)}button:disabled{opacity:.4;cursor:default}
+button.main{background:var(--ink);border-color:var(--ink);color:#15181d;font-weight:600}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#layouts{display:grid;grid-template-columns:1fr 1fr;gap:12px 10px}
+#layouts button{border:0;padding:0;text-align:left;border-radius:6px;min-width:0}
+#layouts img{width:100%;aspect-ratio:3/4;display:block;border-radius:6px;background:#000;outline:1px solid var(--line)}
+#layouts button:hover img{outline:2px solid var(--mute)}#layouts button[aria-pressed=true] img{outline:3px solid var(--lit)}
+#layouts span{display:block;margin-top:5px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mute)}#layouts [aria-pressed=true] span{color:var(--ink)}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.row button{flex:1 0 auto}
+main{position:relative;display:grid;grid-template-rows:auto 1fr auto;justify-items:center;overflow:hidden;min-height:0}
+#tools{display:flex;gap:6px;padding:12px;z-index:2;flex-wrap:wrap;justify-content:center}
+#stage{align-self:center;position:relative;z-index:1}
+#glow{position:absolute;inset:-6% -12%;width:124%;height:112%;filter:blur(64px) saturate(1.5);opacity:.6;pointer-events:none}
+#pump{position:relative;background:#090b0d;padding:20px;border-radius:26px;box-shadow:inset 0 0 0 2px #2c3036}
+#lcd{--z:1.6;position:relative;width:calc(240px*var(--z));height:calc(320px*var(--z));background:#000;touch-action:none;overflow:hidden;border-radius:3px}
+#lcd>img{width:100%;height:100%;display:block;pointer-events:none}#lcd.drop{outline:3px dashed var(--ink);outline-offset:4px}
+.w{position:absolute;cursor:move;border:1px dashed transparent}.w:hover{border-color:#fff9}.w.on{border:1px solid #fff;box-shadow:0 0 0 1px #000}
+.w i{position:absolute;right:-1px;bottom:-1px;width:15px;height:15px;background:#fff;border:1px solid #000;cursor:nwse-resize;display:none}.w.on i{display:block}
+.g{position:absolute;background:#ff5fa2;pointer-events:none;display:none}#gx{width:1px;top:0;bottom:0}#gy{height:1px;left:0;right:0}
+#add{z-index:2;display:flex;flex-wrap:wrap;gap:5px;justify-content:center;padding:12px 16px 16px;max-width:700px}#add button{background:var(--side);padding:4px 10px}
+#tabs{display:flex;position:sticky;top:0;background:var(--side);z-index:2;border-bottom:1px solid var(--line)}
+#tabs button{flex:1;border:0;border-bottom:3px solid transparent;border-radius:0;padding:12px 4px 9px;color:var(--mute)}#tabs [aria-selected=true]{color:var(--ink);border-color:var(--lit)}
+#panel{padding:16px 18px}section{margin-bottom:26px}
+label{display:grid;grid-template-columns:98px 1fr;align-items:center;gap:8px;margin:8px 0}label.c{grid-template-columns:18px 1fr}
+select,input[type=text],input[type=number]{width:100%;min-width:0;background:var(--field);border:1px solid var(--line);border-radius:4px;padding:5px 7px}option{background:#1c2027}
+input[type=range]{width:100%;accent-color:var(--ink)}input[type=checkbox]{accent-color:var(--ink);width:16px;height:16px;margin:0}
+input[type=color]{width:100%;height:30px;padding:2px;border:1px solid var(--line);border-radius:4px;background:var(--field)}
+.note{color:var(--mute);font-size:14px;margin:6px 0}.pal{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:4px 0 12px}.pal button{padding:0;aspect-ratio:3/4;border-radius:4px;display:grid;place-items:center}.pal b{width:45%;aspect-ratio:1;border-radius:50%}
+.rule{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin:6px 0}
+@media(max-height:830px){#lcd{--z:1.35}}@media(max-height:700px){#lcd{--z:1.1}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><img src="/icon.png" alt=""><h1>openCP3</h1><span id="stat" role="status">Connecting</span><button id="pause">Pause</button></header>
+<aside id="left"><div id="layouts"></div><div class="row"><button id="new">New</button><button id="dup">Duplicate</button><button id="ren">Rename</button><button id="del">Delete</button></div><div class="row"><button id="exp">Export</button><button id="imp">Import</button><button id="res">Add starter layouts</button></div><input type="file" id="impf" accept=".json" hidden></aside>
+<main><div id="tools"><button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y">Redo</button><button id="copy" title="Ctrl+C" data-w>Copy</button><button id="paste" title="Ctrl+V">Paste</button><button id="front" data-w>Bring to front</button><button id="mid" data-w>Center</button><button id="rem" title="Delete" data-w>Remove</button></div>
+<div id="stage"><img id="glow" alt=""><div id="pump"><div id="lcd"><img id="img" alt="Live view of the cooler screen"><div class="g" id="gx"></div><div class="g" id="gy"></div></div></div></div>
+<div id="add" role="group" aria-label="Add to screen"></div></main>
+<aside id="right"><div id="tabs" role="tablist"></div><div id="panel"></div></aside>
+<script>
+const $=s=>document.querySelector(s),T={clock:'Clock',date:'Date',cpu:'CPU load',cputemp:'CPU temp',gpu:'GPU load',gputemp:'GPU temp',ram:'RAM',vram:'Video RAM',disk:'Disk C',down:'Download',up:'Upload',pump:'Pump speed',fan:'Fan speed',media:'Now playing',procs:'Top apps',text:'Text'};
+const METRIC=t=>!['clock','date','text','procs','media'].includes(t),PAL=[['#1b1230','#07050d','#c79bff'],['#08222b','#04090c','#4fd8c4'],['#4a1220','#14060b','#ffb59e'],['#0f1a2e','#070c17','#ffd166'],['#20352c','#0c1511','#f0e6c8'],['#f2c230','#e8a91c','#171307'],['#e9e4da','#cfc7b8','#233a5e'],['#000000','#000000','#ffffff']];
+let C,S={sensors:{},images:[]},sel=-1,wins=[],apps=[],tab='Design',timer,clip=null,hist=[],pos=-1,ht,addKey='',tt;
+const L=()=>C.layouts[C.active],clone=o=>JSON.parse(JSON.stringify(o)),hour=h=>(h%12||12)+(h<12?' AM':' PM');
+const api=(p,b)=>fetch(p,b===undefined?{}:{method:'POST',headers:{'X-Cooler-Screen':'1'},body:b}).then(async r=>{if(!r.ok)throw Error((await r.text()).trim());return r.json()});
+function stat(t,bad){$('#stat').textContent=t;$('#stat').className=bad?'bad':'';if(bad)stat.hold=Date.now()+4000}
+function el(t,p={},...k){const e=document.createElement(t);Object.assign(e,p);e.append(...k);return e}
+function save(quiet){clearTimeout(timer);timer=setTimeout(()=>api('/api/config',JSON.stringify(C)).then(()=>{clearTimeout(tt);tt=setTimeout(thumb,250)}).catch(e=>stat(e.message,1)),120);tint();if(!quiet){clearTimeout(ht);ht=setTimeout(snap,350)}}
+function snap(){const s=JSON.stringify([C.layouts,C.active]);if(hist[pos]===s)return;hist=hist.slice(0,pos+1);hist.push(s);if(hist.length>80)hist.shift();pos=hist.length-1;tools()}
+function step(d){clearTimeout(ht);snap();if(!hist[pos+d])return;pos+=d;[C.layouts,C.active]=JSON.parse(hist[pos]);sel=-1;save(1);all()}
+const lum=h=>{const n=parseInt((h||'#ffffff').slice(1),16);return(.3*(n>>16)+.59*(n>>8&255)+.11*(n&255))/255};
+function tint(){const l=L(),r=document.documentElement.style;r.setProperty('--tint',lum(l.c1)>.4?l.accent:l.c1||'#1b1230');r.setProperty('--lit',lum(l.accent)>.35?l.accent:lum(l.c1)>.35?l.c1:'#f2f0ea')}
+function thumb(i=C.active){const m=$('#layouts').children[i]?.querySelector?.('img');if(m)m.src='/thumb.png?i='+i+'&t='+Date.now()}
+function field(n,i){return el('label',{},n,i)}
+function pick(n,opts,val,fn){const s=el('select');for(const[v,t]of opts)s.append(el('option',{value:v,textContent:t,selected:v==val}));s.onchange=()=>fn(s.value);return n?field(n,s):s}
+function slide(n,min,max,step,val,fn){const i=el('input',{type:'range',min,max,step});i.value=val;i.oninput=()=>fn(+i.value);return field(n,i)}
+function check(n,val,fn){const i=el('input',{type:'checkbox',checked:!!val});i.onchange=()=>fn(i.checked);return el('label',{className:'c'},i,n)}
+function colour(n,val,fn){const i=el('input',{type:'color',value:val||'#ffffff'});i.oninput=()=>fn(i.value);return field(n,i)}
+function drawLayouts(){$('#layouts').replaceChildren(...C.layouts.map((l,i)=>{const b=el('button',{title:l.name,onclick(){C.active=i;sel=-1;save();all()}},el('img',{alt:'',src:'/thumb.png?i='+i+'&t='+Date.now()}),el('span',{textContent:l.name}));b.setAttribute('aria-pressed',i==C.active);return b}))}
+function mark(){[...$('#layouts').children].forEach((b,i)=>b.setAttribute?.('aria-pressed',i==C.active));document.querySelectorAll('.w').forEach((x,i)=>x.classList.toggle('on',i==sel));tools();drawRight()}
+function tools(){document.querySelectorAll('[data-w]').forEach(b=>b.disabled=!L().widgets[sel]);$('#paste').disabled=!clip;$('#undo').disabled=pos<1;$('#redo').disabled=pos>=hist.length-1}
+function drawBoxes(){const z=$('#lcd').clientWidth/240,ws=L().widgets;document.querySelectorAll('.w').forEach(e=>e.remove());ws.forEach((w,i)=>{const d=el('div',{className:'w'+(i==sel?' on':''),tabIndex:0,title:T[w.type]},el('i'));d.setAttribute('aria-label',T[w.type]);
+const place=()=>d.style.cssText=`left:${w.x*z}px;top:${w.y*z}px;width:${w.w*z}px;height:${w.h*z}px`;place();
+const guide=(gx,gy)=>{const a=$('#gx').style,b=$('#gy').style;a.display=gx==null?'none':'block';b.display=gy==null?'none':'block';a.left=gx*z+'px';b.top=gy*z+'px'};
+d.onpointerdown=e=>{if(e.button)return;e.preventDefault();const rs=e.target.tagName=='I';if(sel!=i){sel=i;mark()}d.focus();d.setPointerCapture(e.pointerId);const o={...w},sx=e.clientX,sy=e.clientY,X=[0,120,240],Y=[0,160,320];ws.forEach((v,j)=>{if(j!=i){X.push(v.x,v.x+v.w/2,v.x+v.w);Y.push(v.y,v.y+v.h/2,v.y+v.h)}});
+const near=(pts,edges)=>{let b=null;for(const p of pts)for(const q of edges){const k=p-q;if(Math.abs(k)<3.5&&(!b||Math.abs(k)<Math.abs(b.k)))b={k,p}}return b};
+d.onpointermove=m=>{const dx=(m.clientX-sx)/z,dy=(m.clientY-sy)/z;let a,b;if(rs){w.w=Math.round(o.w+dx);w.h=Math.round(o.h+dy);if(!m.altKey){a=near(X,[w.x+w.w]);b=near(Y,[w.y+w.h])}if(a)w.w+=a.k;if(b)w.h+=b.k;w.w=Math.max(16,Math.min(240-w.x,w.w));w.h=Math.max(12,Math.min(320-w.y,w.h))}else{w.x=Math.round(o.x+dx);w.y=Math.round(o.y+dy);if(!m.altKey){a=near(X,[w.x,w.x+w.w/2,w.x+w.w]);b=near(Y,[w.y,w.y+w.h/2,w.y+w.h])}if(a)w.x+=a.k;if(b)w.y+=b.k;w.x=Math.max(0,Math.min(240-w.w,w.x));w.y=Math.max(0,Math.min(320-w.h,w.y))}guide(a?.p,b?.p);place();save()};
+d.onpointerup=d.onpointercancel=()=>{d.onpointermove=null;guide()}};
+d.onfocus=()=>{if(sel!=i){sel=i;mark()}};
+d.onkeydown=e=>{const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(k){e.preventDefault();const n=e.shiftKey?10:1;w.x=Math.max(0,Math.min(240-w.w,w.x+k[0]*n));w.y=Math.max(0,Math.min(320-w.h,w.y+k[1]*n));place();save()}};
+$('#lcd').append(d)})}
+function change(fn){fn(L());save();drawBoxes();mark()}
+const act={undo:()=>step(-1),redo:()=>step(1),copy(){const w=L().widgets[sel];if(w){clip=clone(w);tools()}},paste(){if(clip)change(l=>{const w=clone(clip);w.x=Math.min(240-w.w,w.x+8);w.y=Math.min(320-w.h,w.y+8);l.widgets.push(w);sel=l.widgets.length-1})},rem(){if(L().widgets[sel])change(l=>{l.widgets.splice(sel,1);sel=-1})},front(){change(l=>{l.widgets.push(...l.widgets.splice(sel,1));sel=l.widgets.length-1})},mid(){change(l=>{const w=l.widgets[sel];w.x=Math.round(120-w.w/2)})}};
+for(const k in act)$('#'+k).onclick=act[k];
+addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&e.target.type!='range'&&e.target.type!='checkbox')return;const k=e.key.toLowerCase();let f;if(e.ctrlKey||e.metaKey)f=k=='z'?(e.shiftKey?act.redo:act.undo):{y:act.redo,c:act.copy,v:clip&&act.paste,d(){act.copy();act.paste()}}[k];else f={delete:act.rem,backspace:act.rem,escape(){sel=-1;mark()}}[k];if(f){e.preventDefault();f()}});
+function drawTabs(){$('#tabs').replaceChildren(...['Design','Automation','Settings'].map(t=>{const b=el('button',{textContent:t,onclick(){tab=t;if(t=='Automation')loadApps();drawTabs();drawRight()}});b.setAttribute('role','tab');b.setAttribute('aria-selected',t==tab);return b}))}
+function sec(t,...k){return el('section',{},el('h2',{textContent:t}),...k)}
+const set=(o,k,re)=>v=>{o[k]=v;save();if(re)drawRight()};
+function drawRight(){const R=$('#panel');R.replaceChildren(...{Design,Automation,Settings}[tab]())}
+function Design(){const l=L(),w=l.widgets[sel],out=[];
+if(w){const s=sec(T[w.type]);if(w.type=='text'){const i=el('input',{type:'text',value:w.text,maxLength:60});i.oninput=()=>set(w,'text')(i.value);s.append(field('Text',i))}
+if(METRIC(w.type))s.append(pick('Style',[['number','Number'],['bar','Bar'],['blocks','Blocks'],['ring','Ring'],['graph','Graph']],w.style||'number',set(w,'style',1)),check('Show name',w.label,set(w,'label')));
+if(w.type=='clock')s.append(pick('Style',[['','Digital'],['analog','Watch face']],w.style||'',v=>{w.style=v;if(v&&w.h<100){w.w=w.h=160;w.x=40;w.y=Math.min(w.y,160)}save();drawBoxes();drawRight()}));
+if((['clock','date','text','media'].includes(w.type)&&w.style!='analog')||(METRIC(w.type)&&(w.style||'number')=='number'))s.append(pick('Align',[['left','Left'],['center','Center'],['right','Right']],w.align||'left',set(w,'align')));
+if((w.type=='pump'||w.type=='fan')&&(S.fans||[]).length)s.append(pick('Connector',[['','Automatic'],...S.fans.map(f=>[f.id,`${f.name}, ${Math.round(f.rpm)} RPM`])],w.sensor||'',set(w,'sensor')));
+if(['cputemp','pump','fan'].includes(w.type)&&S.sensors[w.type]===undefined)s.append(el('p',{className:'note',textContent:'No reading. This needs a separate sensor program, and none is running.'}));
+if(w.type=='media')s.append(el('p',{className:'note',textContent:'Shows the song from Spotify while it plays.'}));
+s.append(check('Use the layout color',!w.color,v=>{w.color=v?'':l.accent;save();drawRight()}));if(w.color)s.append(colour('Color',w.color,set(w,'color')));out.push(s)}
+const p=el('div',{className:'pal'},...PAL.map(([a,b,c],i)=>{const x=el('button',{title:'Color set '+(i+1),onclick(){l.c1=a;l.c2=b;l.accent=c;if(!['color','gradient','rgb'].includes(l.bg))l.bg='gradient';save();drawRight()}},el('b'));x.style.background=`linear-gradient(${a},${b})`;x.firstChild.style.background=c;return x}));
+out.push(sec('Layout',p,colour('Main color',l.accent,set(l,'accent')),pick('Font',['Bahnschrift','Segoe UI','Consolas','Impact','Georgia','Comic Sans'].map(x=>[x,x]),l.font,set(l,'font')),check('Text shadow',l.shadow,set(l,'shadow')),check('Match SignalRGB colors',l.follow,set(l,'follow'))));
+const b=sec('Background',pick('Show',[['color','One color'],['gradient','Two colors'],['image','Picture or GIF'],['window','A window from this PC'],['monitor','Extra screen'],['rgb','SignalRGB lighting']],l.bg,v=>{l.bg=v;save();if(v=='window')loadWins();drawRight()}));
+if(['color','gradient','rgb'].includes(l.bg))b.append(colour(l.bg=='color'?'Color':'Top',l.c1,set(l,'c1')));if(l.bg=='gradient'||l.bg=='rgb')b.append(colour('Bottom',l.c2,set(l,'c2')));
+if(l.bg=='rgb')b.append(el('p',{className:'note',textContent:S.rgb?'Receiving colors from SignalRGB.':'Nothing from SignalRGB yet, so these two colors show instead.'}));
+if(l.bg=='image'){const f=el('input',{type:'file',accept:'.png,.jpg,.jpeg,.gif',hidden:true});f.onchange=()=>addImage(f.files[0]);b.append(pick('Picture',[['','None'],...S.images.map(x=>[x,x])],l.image,set(l,'image')),f,el('button',{textContent:'Add a picture',onclick(){f.click()}}),el('p',{className:'note',textContent:'You can also drop a picture onto the screen.'}))}
+if(l.bg=='window'){const o=wins.map(x=>[x.title,x.title.slice(0,60)]);if(l.window&&!wins.some(x=>x.title==l.window))o.unshift([l.window,l.window.slice(0,60)]);b.append(pick('Window',[['','Pick one'],...o],l.window,v=>{l.window=v;l.winExe=(wins.find(x=>x.title==v)||{}).exe||'';save()}),el('button',{textContent:'Refresh list',onclick:loadWins}),el('p',{className:'note',textContent:'It can sit behind other windows, but not minimized.'}))}
+if(l.bg=='monitor'){const m=S.monitors||[],has=m.some(x=>x.w<=640&&x.h<=800);b.append(pick('Screen',[['','Smallest screen'],...m.map(x=>[x.name,`${x.w} x ${x.h}${x.main?', main':''}`])],l.monitor||'',set(l,'monitor')),el('p',{className:'note',textContent:has?'Drag any window onto the small screen and it shows on the cooler.':'Experimental. This installs a display driver that adds a small extra screen to Windows. Anything you drag onto it shows on the cooler.'}));if(!has)b.append(el('button',{textContent:'Set up the extra screen',onclick(){api('/api/setup?what=display','').then(()=>stat('Approve the Windows popup, then follow the window that opens.')).catch(e=>stat(e.message,1))}}))}
+if(['image','window','monitor'].includes(l.bg))b.append(pick('Size',[['fill','Fill the screen'],['fit','Show all of it']],l.fit||'fill',set(l,'fit')));
+if(l.bg!='color')b.append(slide('Darken',0,.9,.05,l.dim||0,set(l,'dim')));out.push(b);return out}
+function Automation(){const names=C.layouts.map(l=>[l.name,l.name]);C.rules=C.rules||[];
+const known=[...new Map([...apps.map(a=>[a.exe,a.exe.replace(/\.exe$/,'')]),...C.rules.map(r=>[r.exe,r.exe.replace(/\.exe$/,'')])]).entries()].filter(x=>x[0]);
+const rules=C.rules.map((r,i)=>el('div',{className:'rule'},pick('',[['','Pick an app'],...known],r.exe,set(r,'exe')),pick('',names,r.layout,set(r,'layout')),el('button',{textContent:'Remove',onclick(){C.rules.splice(i,1);save();drawRight()}})));
+const a=sec('When an app is running',el('p',{className:'note',textContent:'Show a layout while a game or app is open. The first match wins.'}),...rules,el('button',{textContent:'Add an app',onclick(){C.rules.push({exe:'',layout:L().name});save();drawRight()}}));
+const c=sec('Slideshow',check('Switch layouts on a timer',C.cycle,v=>{C.cycle=v?30:0;save();drawRight()}));if(C.cycle)c.append(pick('Every',[[10,'10 seconds'],[30,'30 seconds'],[60,'1 minute'],[300,'5 minutes'],[900,'15 minutes']],C.cycle,v=>set(C,'cycle')(+v)),...C.layouts.map(l=>check(l.name,!l.skip,v=>{l.skip=!v;save()})));
+const hrs=[...Array(24).keys()].map(h=>[h,hour(h)]),n=sec('Dim at night',check('Dim the screen on a schedule',C.night,set(C,'night',1)));if(C.night)n.append(pick('From',hrs,C.nightFrom,v=>set(C,'nightFrom')(+v)),pick('Until',hrs,C.nightTo,v=>set(C,'nightTo')(+v)),slide('Brightness',.05,1,.05,C.nightLevel,set(C,'nightLevel')),el('p',{className:'note',textContent:'Starts when you close this editor.'}));
+return[a,c,n,el('p',{className:'note',textContent:'App and slideshow switching wait while this editor is open, so the screen stays on what you are editing.'})]}
+function Settings(){return[sec('Screen',slide('Brightness',.1,1,.05,C.brightness,set(C,'brightness')),slide('Smoothness',1,15,1,C.fps,set(C,'fps')),check('Turn the picture upside down',C.rotate,set(C,'rotate'))),
+sec('Numbers',check('24-hour clock',C.h24,set(C,'h24')),check('Fahrenheit',C.fahrenheit,set(C,'fahrenheit'))),
+sec('GPU heat warning',check('Show a red warning when the GPU is hot',C.gpuWarn,v=>{C.gpuWarn=v?85:0;save();drawRight()}),...(C.gpuWarn?[pick('Warn at',[75,80,85,90,95].map(t=>[t,C.fahrenheit?Math.round(t*9/5+32)+'°F':t+'°C']),C.gpuWarn,v=>set(C,'gpuWarn')(+v))]:[])),
+sec('Startup',check('Start with Windows',C.autostart,set(C,'autostart'))),
+sec('Shortcuts',el('p',{className:'note',textContent:'Arrow keys nudge a widget, Shift+arrow moves it 10. Ctrl+Z undoes, Ctrl+D duplicates, Delete removes. Hold Alt while dragging to turn off snapping.'}))]}
+async function addImage(x){if(!x)return;try{stat('Adding '+x.name);const n=await api('/api/image?name='+encodeURIComponent(x.name),x);L().image=n;L().bg='image';await poll();save();drawRight()}catch(e){stat(e.message,1)}}
+const lcd=$('#lcd');lcd.ondragover=e=>{e.preventDefault();lcd.classList.add('drop')};lcd.ondragleave=()=>lcd.classList.remove('drop');lcd.ondrop=e=>{e.preventDefault();lcd.classList.remove('drop');addImage(e.dataTransfer.files[0])};addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>e.preventDefault());
+async function loadWins(){wins=await api('/api/windows').catch(()=>[]);drawRight()}
+async function loadApps(){apps=await api('/api/apps').catch(()=>[]);if(tab=='Automation')drawRight()}
+function all(){drawLayouts();drawBoxes();mark();tint();$('#pause').textContent=C.paused?'Resume':'Pause'}
+function drawAdd(){const need=['cputemp','pump','fan'].filter(k=>S.sensors[k]===undefined),key=need.join();if(key===addKey&&$('#add').children.length)return;addKey=key;$('#add').replaceChildren(...Object.entries(T).filter(([k])=>!need.includes(k)).map(([k,t])=>el('button',{textContent:t,title:'Add '+t,onclick(){const m=METRIC(k);change(l=>{l.widgets.push({type:k,style:m?'ring':'',x:m?70:20,y:m?110:k=='media'?110:140,w:m?100:200,h:m||k=='media'?100:k=='procs'?140:40,color:'',text:k=='text'?'Your text':'',align:'center',label:true});sel=l.widgets.length-1});tab='Design';drawTabs();drawRight()}})))}
+const unique=n=>{let m=n,i=2;while(C.layouts.some(l=>l.name==m))m=n+' '+i++;return m};
+function addLayout(l){l.name=unique(l.name||'Layout');C.layouts.push(l);C.active=C.layouts.length-1;sel=-1;save();setTimeout(all,200)}
+$('#new').onclick=()=>addLayout({name:'New layout',bg:'gradient',c1:PAL[0][0],c2:PAL[0][1],accent:PAL[0][2],font:'Bahnschrift',fit:'fill',dim:0,image:'',window:'',winExe:'',monitor:'',widgets:[]});
+$('#dup').onclick=()=>addLayout(clone(L()));
+$('#ren').onclick=()=>{const s=$('#layouts').children[C.active].querySelector('span'),old=L().name,i=el('input',{type:'text',value:old,maxLength:30});s.replaceWith(i);i.onclick=e=>e.stopPropagation();i.select();let end=0;const ok=()=>{if(end++)return;const v=i.value.trim();if(v&&v!=old){L().name=unique(v);for(const r of C.rules||[])if(r.layout==old)r.layout=L().name}save();drawLayouts()};i.onblur=ok;i.onkeydown=e=>{e.stopPropagation();if(e.key=='Enter')ok()};i.onkeyup=e=>e.preventDefault()};
+$('#del').onclick=()=>{if(C.layouts.length<2)return stat('Keep at least one layout.',1);const n=L().name;C.layouts.splice(C.active,1);C.active=Math.max(0,C.active-1);sel=-1;save();setTimeout(all,200);stat(`Deleted ${n}. Undo brings it back.`,1)};
+$('#exp').onclick=()=>{const a=el('a',{download:L().name.replace(/[^\w -]/g,'')+'.json',href:URL.createObjectURL(new Blob([JSON.stringify({openCP3Layout:1,layout:L()},null,1)],{type:'application/json'}))});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('#imp').onclick=()=>$('#impf').click();$('#impf').onchange=async e=>{try{const l=JSON.parse(await e.target.files[0].text()).layout;if(!l||!Array.isArray(l.widgets)||l.widgets.some(w=>!T[w.type]))throw 0;addLayout(l)}catch{stat('That file is not an openCP3 layout.',1)}e.target.value=''};
+$('#res').onclick=async()=>{const d=await api('/api/defaults');let n=0;for(const x of d.layouts)if(!C.layouts.some(l=>l.name==x.name)){C.layouts.push(x);n++}save();setTimeout(all,200);if(!n)stat('You already have all the starter layouts.',1)};
+$('#pause').onclick=()=>{C.paused=!C.paused;save(1);$('#pause').textContent=C.paused?'Resume':'Pause'};
+lcd.onpointerdown=e=>{if(e.target==lcd){sel=-1;mark()}};
+async function poll(){if(document.hidden)return;try{const o=S;S=await api('/api/status');drawAdd();if(!(stat.hold>Date.now()))stat(S.online?'Connected':S.status,!S.online);if(tab=='Design'&&((L().bg=='rgb'&&o.rgb!=S.rgb)||(o.fans||[]).length!=(S.fans||[]).length||(L().bg=='monitor'&&(o.monitors||[]).length!=(S.monitors||[]).length)))drawRight()}catch{stat('openCP3 is not running. Open it from the Start menu.',1)}}
+let gl=0;(function frame(){if(document.hidden)return setTimeout(frame,1000);const n=new Image();n.onload=()=>{$('#img').src=n.src;if(Date.now()-gl>1500){gl=Date.now();$('#glow').src=n.src}setTimeout(frame,180)};n.onerror=()=>setTimeout(frame,1500);n.src='/frame.png?'+Date.now()})();
+addEventListener('resize',()=>C&&drawBoxes());
+api('/api/config').then(async c=>{C=c;await poll();drawTabs();all();snap();if(L().bg=='window')loadWins();setInterval(poll,1000)});
+</script></body></html>
