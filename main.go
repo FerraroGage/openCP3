@@ -285,7 +285,7 @@ func handler() http.Handler {
 		liveMu.Unlock()
 		liveMu.RLock()
 		defer liveMu.RUnlock()
-		js(w, map[string]any{"video": videoProblem(), "song": songInfo(), "kb": float64(len(preview)) / 1024, "online": online, "status": status, "sent": sentN, "ms": sendMs, "rgb": live, "addon": addonState(), "argus": argusState(), "sensors": getSnap().V, "images": imageList(), "fans": fanList(), "monitors": listMonitors()})
+		js(w, map[string]any{"video": videoProblem(), "song": songInfo(), "kb": float64(len(preview)) / 1024, "online": online, "status": status, "sent": sentN, "ms": sendMs, "rgb": live, "addon": addonState(), "update": updateInfo(), "argus": argusState(), "sensors": getSnap().V, "images": imageList(), "fans": fanList(), "monitors": listMonitors()})
 	})
 	m.HandleFunc("GET /figtree.ttf", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "font/ttf")

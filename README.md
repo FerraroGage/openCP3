@@ -49,7 +49,7 @@ The editor has two arrangements (menus on top, or Studio) and six color themes, 
 
 ## Updates
 
-It checks the releases here once a day and installs a new one when the editor is closed. The download has to match the checksum GitHub lists or it gets thrown out. Turn it off in Settings.
+It checks the releases here every half hour and installs a new one once the editor is closed. The download has to match the checksum GitHub lists or it gets thrown out. Turn it off in Settings.
 
 ## Video backgrounds
 

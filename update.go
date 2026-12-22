@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -17,7 +18,7 @@ import (
 )
 
 const (
-	version   = "2.8.0"
+	version   = "2.8.1"
 	repo      = "FerraroGage/openCP3"
 	setupName = "openCP3-Setup.exe"
 )
@@ -39,13 +40,16 @@ type release struct {
 var upd struct {
 	sync.Mutex
 	latest, state, notes string
-	busy                 bool
+	busy, installing     bool
+	pct                  int       // download progress
+	checked              time.Time // last time GitHub answered
+	now                  string    // what is new in the version that is running
 }
 
 func updateInfo() map[string]any {
 	upd.Lock()
 	defer upd.Unlock()
-	return map[string]any{"current": version, "latest": upd.latest, "newer": newer(upd.latest, version), "state": upd.state, "notes": upd.notes}
+	return map[string]any{"current": version, "latest": upd.latest, "newer": newer(upd.latest, version), "state": upd.state, "notes": upd.notes, "installing": upd.installing, "pct": upd.pct, "now": upd.now}
 }
 
 func setUpd(s string) { upd.Lock(); upd.state = s; upd.Unlock() }
@@ -68,7 +72,7 @@ func newer(a, b string) bool {
 	return false
 }
 
-func fetch(url string, limit int64) ([]byte, error) {
+func fetch(url string, limit int64, progress func(int)) ([]byte, error) {
 	rq, _ := http.NewRequest("GET", url, nil)
 	rq.Header.Set("User-Agent", "openCP3/"+version)
 	cl := http.Client{Timeout: 5 * time.Minute}
@@ -80,21 +84,47 @@ func fetch(url string, limit int64) ([]byte, error) {
 	if r.StatusCode != 200 {
 		return nil, fmt.Errorf("GitHub answered %d.", r.StatusCode)
 	}
-	return io.ReadAll(io.LimitReader(r.Body, limit))
+	var b bytes.Buffer
+	part := make([]byte, 64<<10)
+	for {
+		n, err := r.Body.Read(part)
+		b.Write(part[:n])
+		if progress != nil && r.ContentLength > 0 {
+			progress(int(100 * int64(b.Len()) / r.ContentLength))
+		}
+		if err == io.EOF {
+			return b.Bytes(), nil
+		}
+		if err != nil || int64(b.Len()) > limit {
+			return nil, errors.New("The download was cut off. Try again.")
+		}
+	}
 }
 
 // checkUpdate looks at the repo's releases and, if asked, installs the newest one.
 // A download is only run when it comes from this repo and matches the checksum GitHub lists for it.
-func checkUpdate(install bool) error {
+func checkUpdate(install bool) (err error) {
 	upd.Lock()
+	for i := 0; upd.busy && !upd.installing && i < 100; i++ { // let a check that is under way finish
+		upd.Unlock()
+		time.Sleep(100 * time.Millisecond)
+		upd.Lock()
+	}
 	if upd.busy {
 		upd.Unlock()
 		return nil
 	}
+	upd.installing, upd.pct = install, 0
 	upd.busy = true
 	upd.Unlock()
-	defer func() { upd.Lock(); upd.busy = false; upd.Unlock() }()
-	b, err := fetch(releasesURL, 4<<20)
+	done := false
+	defer func() {
+		upd.Lock()
+		upd.busy = false
+		upd.installing = done && err == nil // stays on until the installer closes this copy
+		upd.Unlock()
+	}()
+	b, err := fetch(releasesURL, 4<<20, nil)
 	if err != nil {
 		setUpd(err.Error())
 		return err
@@ -105,7 +135,11 @@ func checkUpdate(install bool) error {
 	}
 	best, url, sum := version, "", ""
 	notes := ""
+	now := ""
 	for _, r := range rs {
+		if v, _, _ := strings.Cut(strings.TrimPrefix(r.Tag, "v"), "-"); v == version && !r.Draft {
+			now = r.Notes
+		}
 		for _, a := range r.Assets {
 			if !r.Draft && a.Name == setupName && strings.HasPrefix(a.URL, downloadPrefix) && strings.HasPrefix(a.Digest, "sha256:") && newer(r.Tag, best) {
 				best, url, sum, notes = r.Tag, a.URL, strings.TrimPrefix(a.Digest, "sha256:"), r.Notes
@@ -113,7 +147,8 @@ func checkUpdate(install bool) error {
 		}
 	}
 	upd.Lock()
-	upd.latest, upd.notes = strings.TrimPrefix(best, "v"), notes
+	short, _, _ := strings.Cut(strings.TrimPrefix(best, "v"), "-")
+	upd.latest, upd.notes, upd.now, upd.checked = short, notes, now, time.Now()
 	upd.state = "Up to date"
 	if url != "" {
 		upd.state = "Version " + upd.latest + " is ready"
@@ -122,8 +157,8 @@ func checkUpdate(install bool) error {
 	if url == "" || !install {
 		return nil
 	}
-	setUpd("Downloading " + best)
-	if b, err = fetch(url, 200<<20); err != nil {
+	setUpd("Downloading " + upd.latest)
+	if b, err = fetch(url, 200<<20, func(p int) { upd.Lock(); upd.pct = p; upd.Unlock() }); err != nil {
 		setUpd(err.Error())
 		return err
 	}
@@ -140,7 +175,8 @@ func checkUpdate(install bool) error {
 		return err
 	}
 	logf("installing %s", best)
-	setUpd("Installing " + best)
+	setUpd("Installing " + upd.latest)
+	done = true
 	if err = runInstaller(p); err != nil { // the installer closes this app and reopens it
 		logf("update: %v", err)
 		err = errors.New("Windows wouldn't run the update. Install it yourself from the GitHub page.")
@@ -149,23 +185,35 @@ func checkUpdate(install bool) error {
 	return err
 }
 
+// stale is true when it has been a while since the last look at GitHub.
+func stale(d time.Duration) bool {
+	upd.Lock()
+	defer upd.Unlock()
+	return time.Since(upd.checked) > d
+}
+
 func updateLoop() {
-	time.Sleep(time.Minute)
-	for {
-		if getCfg().AutoUpdate {
-			checkUpdate(false)
-			for i := 0; i < 24*60; i++ { // install once the editor is closed
-				liveMu.RLock()
-				idle := time.Since(editorAt) > 2*time.Minute
-				liveMu.RUnlock()
-				if updateInfo()["newer"] == true && idle && getCfg().AutoUpdate {
-					if checkUpdate(true) != nil {
-						time.Sleep(6 * time.Hour)
-					}
-				}
-				time.Sleep(time.Minute)
+	time.Sleep(10 * time.Second)
+	var retry time.Time
+	for ; ; time.Sleep(20 * time.Second) {
+		if !getCfg().AutoUpdate || time.Now().Before(retry) {
+			continue
+		}
+		if stale(30 * time.Minute) {
+			if checkUpdate(false) != nil {
+				retry = time.Now().Add(10 * time.Minute)
+				continue
 			}
 		}
-		time.Sleep(time.Hour)
+		liveMu.RLock()
+		closed := time.Since(editorAt) > time.Minute
+		liveMu.RUnlock()
+		if closed && updateInfo()["newer"] == true { // never while the editor is open: there it's a button
+			if checkUpdate(true) != nil {
+				retry = time.Now().Add(6 * time.Hour)
+			} else {
+				retry = time.Now().Add(10 * time.Minute)
+			}
+		}
 	}
 }

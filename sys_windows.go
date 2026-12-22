@@ -189,7 +189,7 @@ func readSystem(v map[string]float64) {
 	pIdle, pKern, pUser = ft(i), ft(k), ft(u)
 
 	ms := struct {
-		Len, Load uint32
+		Len, Load    uint32
 		Total, Avail uint64
 		_            [5]uint64
 	}{}

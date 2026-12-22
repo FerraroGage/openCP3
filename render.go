@@ -729,4 +729,3 @@ func wrap(dc *gg.Context, fnt, s string, w, h float64, n int) []string {
 type buf struct{ b []byte }
 
 func (b *buf) Write(p []byte) (int, error) { b.b = append(b.b, p...); return len(p), nil }
-

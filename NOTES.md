@@ -1,7 +1,5 @@
-- album covers, photos and videos no longer smear into vertical streaks
-- Settings and Automation moved to the top right and open in their own window
-- the right side is only for the layout now: a list of everything on the screen, and the options for the one you pick
-
-New in 2.7: light and dark mode with six color themes, and a second arrangement called Studio.
+- updates show a progress bar, and the window reloads itself when they finish
+- it looks for updates every half hour, and shows a button at the top when there is one
+- after an update it tells you what changed
 
 Still a beta, only used on one PC with one DC360 Pro. The installer isn't signed, so Windows might warn you.

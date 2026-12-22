@@ -78,10 +78,15 @@ func playerWindow() uintptr {
 	}
 	return 0
 }
-func startPlayer() bool         { fakePlayer = true; return true }
-func parkPlayer(uintptr)        {}
-func stopPlayer(uintptr)        { fakePlayer = false }
-func runInstaller(string) error { return nil }
+func startPlayer() bool  { fakePlayer = true; return true }
+func parkPlayer(uintptr) {}
+func stopPlayer(uintptr) { fakePlayer = false }
+func runInstaller(p string) error {
+	if s := os.Getenv("INSTALL"); s != "" {
+		return exec.Command("setsid", s, p).Start()
+	}
+	return nil
+}
 func grab(uintptr) image.Image {
 	im := image.NewRGBA(image.Rect(0, 0, 640, 392))
 	for y := 0; y < 392; y++ {
@@ -95,3 +100,9 @@ func grab(uintptr) image.Image {
 func documentsDir() string { return "/tmp/openCP3/docs" }
 
 func quiet(*exec.Cmd) {}
+
+func init() { // lets tests point the updater at a stand-in for GitHub
+	if u := os.Getenv("RELEASES"); u != "" {
+		releasesURL, downloadPrefix = u+"/list", u+"/dl/"
+	}
+}
