@@ -1,11 +1,8 @@
-- fixed: after an update the app sometimes did not come back
-- options for everything: any font on your PC, letters, decimals, scale, thickness, gauge opening, graph length, square ends, fill direction
-- change a widget's color when its reading gets high
-- boxes and borders behind widgets, tilt, see-through, hide without deleting, copy and paste a look
-- live values inside text, like "GPU {gputemp}"
-- clocks: seconds, 12 or 24 hours, other time zones. Dates: nine formats
-- record player: color, cover size, speed, needle on or off
-- backgrounds: blur, black and white, a border around the screen
-- editor: your own button color, text size, snapping, move in steps
+- openCP3 has its own window now. The white Windows bar is gone and the title bar matches your theme
+- search in the title bar (Ctrl+F): add a widget, switch layout, open a template or jump to any setting
+- pin the window on top, and it remembers its size and place
+- new logo
+- new installer, and a short setup guide the first time you open the app: connect, pick a screen, units, look. Run it again from Settings
+- after an update the window closes for a few seconds and comes back by itself
 
 Still a beta, only used on one PC with one DC360 Pro. The installer isn't signed, so Windows might warn you.

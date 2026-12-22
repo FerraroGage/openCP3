@@ -61,6 +61,8 @@ func face(name string, size float64) font.Face {
 	return f
 }
 
+var colorNone = color.NRGBA{A: 255}
+
 func hexc(s string, def color.NRGBA) color.NRGBA {
 	s = strings.TrimPrefix(s, "#")
 	if n, err := strconv.ParseUint(s, 16, 32); err == nil && len(s) == 6 {

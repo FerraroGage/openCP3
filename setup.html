@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>openCP3 setup</title><style>
+@font-face{font-family:Figtree;src:url(/figtree.ttf);font-weight:300 900}
+:root{--side:#f7f8f8;--field:#e7eaec;--ink:#15191c;--mute:#566067;--lit:#1c4fd6;--on:#fff;--line:#c3c9cd;--off:#a0a9af;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--side:#1e2023;--field:#2b2e32;--ink:#f1f2f2;--mute:#a4a9ae;--lit:#7aa2ff;--on:#07122e;--line:#3a3e43;--off:#565c62;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;height:100vh;display:grid;grid-template-columns:300px 1fr;font:16px/1.45 Figtree,sans-serif;background:var(--side);color:var(--ink);user-select:none;overflow:hidden}
+#art{background:#1c4fd6;display:grid;place-items:center}#art svg{width:300px;height:360px}
+main{padding:0 40px 30px;display:flex;flex-direction:column;min-width:0}#bar{height:44px;margin-right:-40px;display:flex;justify-content:flex-end;flex:none}#bar button{width:46px;border:0;background:none;color:var(--mute);border-radius:0;display:grid;place-items:center;padding:0}#bar button:hover{background:var(--field);color:var(--ink)}#bar #x:hover{background:#c42b1c;color:#fff}#bar svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+h1{font-size:30px;line-height:1.15;margin:34px 0 10px;font-weight:700}p{margin:0 0 14px;color:var(--mute);max-width:46ch}
+label{display:flex;align-items:center;gap:12px;padding:8px 0;cursor:pointer}input{appearance:none;width:36px;height:21px;border-radius:11px;background:var(--off);position:relative;margin:0;cursor:pointer;flex:none}input::after{content:"";position:absolute;width:15px;height:15px;left:3px;top:3px;border-radius:50%;background:#fff;transition:left .12s}input:checked{background:var(--lit)}input:checked::after{left:18px}
+.where{font-size:14px;overflow-wrap:anywhere}.foot{margin-top:auto;display:flex;align-items:center;gap:10px}.foot small{margin-right:auto;color:var(--mute);font-size:13.5px}
+button{font:inherit;border:0;border-radius:8px;padding:11px 26px;background:var(--field);color:var(--ink);cursor:pointer}.main{background:var(--lit);color:var(--on);font-weight:600}.main:hover{filter:brightness(1.08)}:focus-visible{outline:2px solid var(--ink);outline-offset:2px}a{color:inherit}
+.track{height:8px;border-radius:4px;background:var(--field);overflow:hidden;margin:14px 0}.track i{display:block;height:100%;width:6%;background:var(--lit);transition:width 2.5s cubic-bezier(.2,.7,.3,1)}
+pre{white-space:pre-wrap;font:13px/1.5 Figtree,sans-serif;color:var(--mute);margin:0 0 14px;overflow:auto;user-select:text}[hidden]{display:none!important}
+</style></head><body>
+<div id="art"><svg viewBox="0 0 300 360" aria-hidden="true"><path d="M233 113A112 112 0 1 0 233 247" fill="none" stroke="#fff" stroke-width="26"/><rect x="105" y="122" width="90" height="116" rx="9" fill="#fff"/><path d="M121 152h58M121 180h58M121 208h58" stroke="#c9d5f7" stroke-width="10"/><path d="M121 152h34M121 180h46M121 208h22" stroke="#1c4fd6" stroke-width="10"/></svg></div>
+<main><div id="bar"><button id="min" aria-label="Minimize"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<h1 id="h">Install openCP3</h1><p id="t">Design what the screen on your PCCooler DC360 Pro shows. It only draws on the screen, and never controls the pump or fans.</p>
+<div id="opts"><label><input type="checkbox" id="desk" checked>Add a desktop shortcut</label><p class="where" id="where"></p></div>
+<div class="track" id="track" hidden><i></i></div>
+<div class="foot"><small id="ver"></small><button id="go" class="main">Install</button></div></main>
+<script>
+const $=k=>document.getElementById(k),host=m=>window.chrome?.webview?.postMessage(m);let step='ask',busy=false;
+const post=p=>fetch(p,{method:'POST',headers:{'X-Cooler-Screen':'1'}}).then(async r=>{if(!r.ok)throw Error((await r.text()).trim())});
+const dark=matchMedia('(prefers-color-scheme: dark)');const tint=()=>host('theme '+getComputedStyle(document.documentElement).getPropertyValue('--side').trim()+(dark.matches?' dark':' light'));tint();addEventListener('load',()=>$('go').focus({focusVisible:false}));dark.onchange=tint;
+fetch('/info').then(r=>r.json()).then(i=>{$('ver').textContent='Version '+i.version+', beta. Free, MIT license.';$('where').textContent='Goes in '+i.folder+', for your Windows account only.';if(i.installed){$('h').textContent='Update openCP3';$('t').textContent='openCP3 is already on this PC. Your layouts, pictures and settings stay as they are.';$('go').textContent='Update';$('desk').checked=false}});
+$('go').onclick=async()=>{if(busy)return;if(step=='done'){try{await post('/open')}catch{}return host('close')}
+busy=true;$('go').hidden=true;$('opts').hidden=true;$('track').hidden=false;$('h').textContent='Installing';$('t').textContent='Copying the program. This takes a few seconds.';requestAnimationFrame(()=>requestAnimationFrame(()=>$('track').firstChild.style.width='92%'));
+try{await post('/install?desktop='+ +$('desk').checked);step='done';$('track').hidden=true;$('h').textContent='openCP3 is installed';$('t').textContent='Open it to connect your cooler and pick a screen. Later, find it in the Start menu or next to the clock.';$('go').textContent='Open openCP3'}
+catch(e){step='ask';$('track').hidden=true;$('track').firstChild.style.width='6%';$('h').textContent='The install didn\'t finish';$('t').textContent='Close openCP3 if it is open, then try again. Windows said: '+e.message;$('go').textContent='Try again'}
+busy=false;$('go').hidden=false;$('go').focus({focusVisible:false})};
+$('min').onclick=()=>host('min');$('x').onclick=()=>{if(!busy)host('close')};
+document.onpointerdown=e=>{if(!e.button&&e.clientY<44&&!e.target.closest('button')){e.preventDefault();host('drag')}};$('art').onpointerdown=e=>{e.preventDefault();host('drag')};
+</script></body></html>

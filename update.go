@@ -24,7 +24,7 @@ const (
 )
 
 // variables, so the Windows check can build an "old" copy that updates from a stand-in for GitHub
-var version = "2.9.0"
+var version = "2.10.0"
 
 var releasesURL = "https://api.github.com/repos/" + repo + "/releases?per_page=10"
 var downloadPrefix = "https://github.com/" + repo + "/releases/download/"
@@ -179,6 +179,9 @@ func checkUpdate(install bool) (err error) {
 	}
 	logf("installing %s", best)
 	setUpd("Installing " + upd.latest)
+	if editorShown() { // a minimized window stays closed, so an update never pops up over a game
+		os.WriteFile(filepath.Join(dataDir(), "reopen"), nil, 0o644)
+	}
 	done = true
 	if err = runInstaller(p); err != nil {
 		logf("update: %v", err)

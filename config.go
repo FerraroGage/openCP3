@@ -93,6 +93,7 @@ type Config struct {
 	NightTo    int      `json:"nightTo"`
 	NightLevel float64  `json:"nightLevel"`
 	GpuWarn    int      `json:"gpuWarn"` // degrees C, 0 = off
+	Welcome    bool     `json:"welcome"` // show the first-run guide
 	Added      int      `json:"added"`   // newer starter layouts already offered
 }
 
@@ -141,7 +142,9 @@ func setCfg(c Config) error {
 
 func loadCfg() {
 	c := defaults()
+	c.Welcome = true
 	if b, err := os.ReadFile(filepath.Join(dataDir(), "settings.json")); err == nil {
+		c.Welcome = false
 		d := defaults()
 		d.Layouts = nil
 		if json.Unmarshal(b, &d) == nil && len(d.Layouts) > 0 {

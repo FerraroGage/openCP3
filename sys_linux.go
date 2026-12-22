@@ -110,3 +110,7 @@ func init() { // lets tests point the updater at a stand-in for GitHub
 func installedFonts() map[string]string {
 	return map[string]string{"Anton": "/tmp/gf/Anton.ttf", "Figtree": "/tmp/gf/Figtree.ttf", "Archivo": "/tmp/gf/Archivo.ttf"}
 }
+
+func runHosted(hosted)  {}
+func runWindow()        {}
+func editorShown() bool { return false }

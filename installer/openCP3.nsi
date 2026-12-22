@@ -1,8 +1,9 @@
 ; Build: GOOS=windows go build -trimpath -ldflags "-H windowsgui -s -w" -o openCP3.exe . && makensis installer/openCP3.nsi
 Unicode true
 !include MUI2.nsh
+!include FileFunc.nsh
 !ifndef VER
-!define VER "2.9.0"
+!define VER "2.10.0"
 !endif
 Name "openCP3"
 OutFile "..\openCP3-Setup.exe"
@@ -29,7 +30,21 @@ VIAddVersionKey "FileDescription" "openCP3 installer"
 VIAddVersionKey "FileVersion" "${VER}"
 VIAddVersionKey "LegalCopyright" "MIT License"
 
+; The setup window is part of the app itself. If it can't open (no WebView2), these plain pages do the job.
+Function .onInit
+  IfSilent plain
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\openCP3 setup window.exe" "..\openCP3.exe"
+  ClearErrors
+  ExecWait '"$PLUGINSDIR\openCP3 setup window.exe" --setup "$EXEPATH"' $0
+  IfErrors plain
+  StrCmp $0 "2" plain
+  Quit
+  plain:
+FunctionEnd
+
 Section
+  ${GetParameters} $R0
   nsExec::Exec 'taskkill /IM openCP3.exe /F'
   nsExec::Exec 'taskkill /IM CoolerScreen.exe /F'
   Sleep 800
@@ -61,7 +76,14 @@ Section
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UN}" "NoModify" 1
   WriteRegDWORD HKCU "${UN}" "NoRepair" 1
-  ; updates run with /S: put the app straight back
+  ClearErrors
+  ${GetOptions} $R0 "/desktop" $R1
+  IfErrors +2
+    CreateShortcut "$DESKTOP\openCP3.lnk" "$INSTDIR\openCP3.exe"
+  ; updates run with /S: put the app straight back. With /window, the setup window does that.
+  ClearErrors
+  ${GetOptions} $R0 "/window" $R1
+  IfErrors 0 +3
   IfSilent 0 +2
     Exec '"$INSTDIR\openCP3.exe" --autostart'
 SectionEnd
@@ -76,6 +98,7 @@ Section Uninstall
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\openCP3.lnk"
+  Delete "$DESKTOP\openCP3.lnk"
   DeleteRegValue HKCU "${RUNKEY}" "openCP3"
   DeleteRegKey HKCU "${UN}"
   MessageBox MB_YESNO|MB_ICONQUESTION "Also delete your layouts and pictures?" /SD IDNO IDNO keep

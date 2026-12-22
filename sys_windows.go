@@ -657,12 +657,6 @@ func shell(file, args string) bool {
 	return r > 32
 }
 
-func openEditor() {
-	if !shell("msedge.exe", "--app=http://"+addr+"/ --window-size=1320,900") {
-		shell("http://"+addr+"/", "")
-	}
-}
-
 type notifyIcon struct {
 	Size           uint32
 	Wnd            uintptr
@@ -732,6 +726,7 @@ func runTray() {
 				setCfg(c)
 			case id == 3:
 				sh32.NewProc("Shell_NotifyIconW").Call(2, uintptr(unsafe.Pointer(&nid)))
+				closeEditor()
 				os.Exit(0)
 			case id >= 100 && int(id) < 100+len(c.Layouts):
 				c.Active = int(id) - 100

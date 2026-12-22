@@ -20,6 +20,7 @@ The installer isn't signed, so Windows might warn you about it or block it. You 
 
 - CPU load, GPU load and temp, RAM, VRAM, disk, network, top apps, clock, date, text, and what is playing, with the album cover flat, on a turning record, or on a CD (Spotify, browsers and most players)
 - numbers, bars, blocks, filled blocks, rings or graphs
+- its own window with search (Ctrl+F) for widgets, layouts and every setting, and a short setup guide on first run
 - pictures, GIFs, a YouTube link, a video file or a live window as the background. Drag it around and scroll to zoom
 - 21 templates to start from, in any of 8 color sets
 - CPU, GPU, memory, network, clock, music, text and shapes, sorted into menus. Swap what a widget shows and it keeps its size and style
@@ -47,6 +48,8 @@ Settings are saved in `%LOCALAPPDATA%\openCP3`. No accounts and no tracking. It 
 The editor has two arrangements (menus on top, or Studio) and six color themes, three light and three dark. It can follow Windows. All of it is in Settings.
 
 ![Studio look](docs/studio.png)
+
+![The setup guide on first run](docs/guide.png)
 
 ## Updates
 

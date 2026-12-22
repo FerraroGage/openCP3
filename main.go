@@ -332,6 +332,7 @@ func handler() http.Handler {
 		w.Write(encode(renderAs(&c, true), false, 0))
 	})
 	playerRoutes(m)
+	m.HandleFunc("POST /api/window", func(w http.ResponseWriter, r *http.Request) { openEditor(); js(w, true) })
 	m.HandleFunc("GET /api/update", func(w http.ResponseWriter, r *http.Request) { js(w, updateInfo()) })
 	m.HandleFunc("POST /api/update", func(w http.ResponseWriter, r *http.Request) {
 		if err := checkUpdate(r.URL.Query().Get("install") == "1"); err != nil {
@@ -415,6 +416,14 @@ func handler() http.Handler {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--window" {
+		runWindow()
+		return
+	}
+	if len(os.Args) > 2 && os.Args[1] == "--setup" {
+		setupWindow(os.Args[2])
+		return
+	}
 	auto := len(os.Args) > 1 && os.Args[1] == "--autostart"
 	ln, err := net.Listen("tcp", addr)
 	for i := 0; err != nil && i < 60; i++ { // after an update the old copy can take a while to go
@@ -439,7 +448,9 @@ func main() {
 	go updateLoop()
 	go argusLoop()
 	go renderLoop()
-	if !auto {
+	again := filepath.Join(dataDir(), "reopen") // the window was open when an update closed it
+	if _, err := os.Stat(again); err == nil || !auto {
+		os.Remove(again)
 		openEditor()
 	}
 	runTray()
