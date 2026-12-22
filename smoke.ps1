@@ -61,11 +61,11 @@ Write-Host "maximize button: $z, restore button: $(![Wn]::IsZoomed($w)), setup c
 if (!$z -or [Wn]::IsZoomed($w)) { throw 'the maximize button does not work' }
 $l = Look $w 'restored'
 [Wn]::SetCursorPos($l.X + 180, $l.Y + 8) | Out-Null; [Wn]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 400
-foreach ($d in 10, 25, 40) { [Wn]::SetCursorPos($l.X + 180 + $d, $l.Y + 8 + $d) | Out-Null; Start-Sleep -Milliseconds 150 }
+foreach ($d in 10, 25, 40) { [Wn]::SetCursorPos($l.X + 180 - $d, $l.Y + 8 + $d) | Out-Null; Start-Sleep -Milliseconds 150 }
 [Wn]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 500
 $d = Look $w 'dragged'
 Write-Host "dragging moved it $($d.X - $l.X), $($d.Y - $l.Y)"
-if ($d.X -le $l.X) { throw 'dragging the title bar does not move the window' }
+if ($d.X -ge $l.X -or $d.Y -le $l.Y) { throw 'dragging the title bar does not move the window' }
 Click ($d.X + $d.W - 22) ($d.Y + 24); Start-Sleep 1
 if ([Wn]::FindWindow('openCP3Window', [NullString]::Value) -ne [IntPtr]::Zero) { throw 'the close button does not work' }
 Up | Out-Null

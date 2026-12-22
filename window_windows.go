@@ -240,16 +240,17 @@ func runHosted(o hosted) {
 		return
 	}
 	paint(h)
+	first := false
 	if r := st.Rect; r.R > r.L && call("MonitorFromRect", uintptr(unsafe.Pointer(&r)), 0) != 0 {
 		p := placement{Size: uint32(unsafe.Sizeof(placement{})), Normal: r}
 		call("SetWindowPlacement", h, uintptr(unsafe.Pointer(&p)))
 	} else {
-		call("SetWindowPos", h, 0, 0, 0, uintptr(scale(h, o.W)), uintptr(scale(h, o.H)), 0x16)
+		first = true
 	}
-	if o.Fixed { // in the middle of the screen
+	if o.Fixed || first { // in the middle of the screen, and never larger than it
 		var r rect
 		call("SystemParametersInfoW", 0x30, 0, uintptr(unsafe.Pointer(&r)), 0)
-		w, t := scale(h, o.W), scale(h, o.H)
+		w, t := min(scale(h, o.W), r.R-r.L), min(scale(h, o.H), r.B-r.T)
 		call("SetWindowPos", h, 0, uintptr(r.L+(r.R-r.L-w)/2), uintptr(r.T+(r.B-r.T-t)/2), uintptr(w), uintptr(t), 0x14)
 	}
 	call("SetWindowPos", h, 0, 0, 0, 0, 0, 0x37) // apply the new frame
