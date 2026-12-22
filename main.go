@@ -126,7 +126,8 @@ func renderLoop() {
 	var dev *Cooler
 	var lastHash uint64
 	var lastSent, retryAt time.Time
-	fails := 0
+	fails, stuck := 0, 0
+	var slow time.Duration // extra rest between pictures, grows when the cooler stops answering
 	drop := func() {
 		if dev != nil {
 			dev.port.Close()
@@ -151,6 +152,8 @@ func renderLoop() {
 		}
 		keepPlayer(want)
 		moving := lay.Bg == "video" || lay.Bg == "window" || lay.Bg == "monitor" || strings.HasSuffix(strings.ToLower(lay.Image), ".gif")
+		spin := spinning(lay)
+		moving = moving || spin
 		limit := []int{34, 20, 70}[max(0, min(c.Detail, 2))] << 10
 		if moving {
 			limit = limit * 6 / 10
@@ -158,6 +161,9 @@ func renderLoop() {
 		data := encodeSmall(render(&c), c.Rotate, limit)
 		useMedia(&c.Layouts[c.Active])
 		gap := time.Second / time.Duration(c.FPS)
+		if spin {
+			gap = max(gap, 250*time.Millisecond)
+		}
 		if lay.Bg == "window" || lay.Bg == "monitor" {
 			gap = max(gap, 400*time.Millisecond)
 		}
@@ -168,7 +174,8 @@ func renderLoop() {
 			drop()
 			setStatus(false, "Paused. The official app can use the screen now.")
 		} else if dev == nil && time.Now().After(retryAt) {
-			retryAt = time.Now().Add(4 * time.Second)
+			retryAt = time.Now().Add(time.Duration(min(4+4*stuck, 30)) * time.Second)
+			stuck++
 			p, err := openCooler()
 			if err != nil {
 				setStatus(false, err.Error())
@@ -176,10 +183,14 @@ func renderLoop() {
 				dev = &Cooler{port: p}
 				if err = dev.Connect(); err != nil {
 					drop()
-					setStatus(false, "Found the cooler, but it isn't answering. Retrying. ("+err.Error()+")")
+					msg := "Found the cooler, but it isn't answering. Retrying."
+					if stuck > 3 {
+						msg = "The cooler's screen has stopped answering. Shut down the PC, switch off the power supply for 10 seconds, then start it again."
+					}
+					setStatus(false, msg+" ("+err.Error()+")")
 				} else {
 					logf("cooler info %v", dev.Info)
-					lastHash, fails = 0, 0
+					lastHash, fails, stuck = 0, 0, 0
 				}
 			}
 		}
@@ -191,14 +202,17 @@ func renderLoop() {
 				err := dev.SendFrame(data)
 				// give the cooler as long to draw a picture as it took to receive it
 				gap = max(gap, min(2*time.Since(t), 2*time.Second))
+				gap += slow
 				if err != nil {
 					fails++
+					slow = min(slow+400*time.Millisecond, 2*time.Second)
 					logf("send failed (%d): %v, %d KB", fails, err, len(data)>>10)
 					if fails >= 3 {
 						drop()
 						setStatus(false, "Lost the cooler screen. Reconnecting.")
 					}
 				} else {
+					slow = slow * 97 / 100
 					fails, lastHash, lastSent = 0, h.Sum64(), time.Now()
 					liveMu.Lock()
 					sentN++

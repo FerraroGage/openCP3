@@ -450,6 +450,10 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		fitText(dc, l.Font, w.Text, w.Text, x, y, W, H, w.Align)
 		return
 	case "art":
+		if w.Style == "record" || w.Style == "disc" {
+			drawDisc(dc, nowPlaying(), hexc(l.C1, color.NRGBA{}), col, x, y, W, H, w.Style == "record")
+			return
+		}
 		drawArt(dc, nowPlaying(), col, x, y, W, H, w.Radius)
 		return
 	case "media":
@@ -736,6 +740,8 @@ func encode(img *image.RGBA, rotate bool, tol int) []byte {
 	}
 	if tol > 0 {
 		p, st := n.Pix, n.Stride
+		o := append([]byte(nil), p...)
+		same := func(a, b int) bool { return o[a] == o[b] && o[a+1] == o[b+1] && o[a+2] == o[b+2] }
 		near := func(a, b int) bool {
 			for k := 0; k < 3; k++ {
 				if d := int(p[a+k]) - int(p[b+k]); d > tol || d < -tol {
@@ -746,6 +752,7 @@ func encode(img *image.RGBA, rotate bool, tol int) []byte {
 		}
 		for i := 4; i < len(p); i += 4 {
 			switch {
+			case same(i, i-4) || i >= st && same(i, i-st): // flat color: leave it alone, or edges smear across it
 			case i >= st && near(i, i-st):
 				copy(p[i:i+3], p[i-st:i-st+3])
 			case i%st != 0 && near(i, i-4):

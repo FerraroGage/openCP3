@@ -80,7 +80,7 @@ type Config struct {
 }
 
 func defaults() Config {
-	c := Config{FPS: 5, Brightness: 1, Autostart: true, AutoUpdate: true, Rules: []Rule{}, NightFrom: 23, NightTo: 7, NightLevel: 0.3, GpuWarn: 85, Added: 5}
+	c := Config{FPS: 5, Brightness: 1, Autostart: true, AutoUpdate: true, Rules: []Rule{}, NightFrom: 23, NightTo: 7, NightLevel: 0.3, GpuWarn: 85, Added: 6}
 	for _, l := range templates() {
 		if l.Starter {
 			c.Layouts = append(c.Layouts, l)
@@ -197,6 +197,18 @@ func loadCfg() {
 		for i, l := range keep {
 			if l.Name == was {
 				c.Active = i
+			}
+		}
+	}
+	if c.Added < 6 { // the new music layouts
+		c.Added = 6
+		have := map[string]bool{}
+		for _, l := range c.Layouts {
+			have[l.Name] = true
+		}
+		for _, l := range templates() {
+			if (l.Name == "Record player" || l.Name == "Centered cover") && !have[l.Name] {
+				c.Layouts = append(c.Layouts, l)
 			}
 		}
 	}

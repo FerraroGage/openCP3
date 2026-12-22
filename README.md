@@ -18,10 +18,10 @@ The installer isn't signed, so Windows might warn you about it or block it. You 
 
 ![layouts](docs/layouts.png)
 
-- CPU load, GPU load and temp, RAM, VRAM, disk, network, top apps, clock, date, text, and what is playing, with the album cover (Spotify, browsers and most players)
+- CPU load, GPU load and temp, RAM, VRAM, disk, network, top apps, clock, date, text, and what is playing, with the album cover flat, on a turning record, or on a CD (Spotify, browsers and most players)
 - numbers, bars, blocks, filled blocks, rings or graphs
 - pictures, GIFs, a YouTube link, a video file or a live window as the background. Drag it around and scroll to zoom
-- 14 templates to start from, in any of 8 color sets
+- 16 templates to start from, in any of 8 color sets
 - drag widgets, pictures and video links straight onto the screen
 - switch layouts when a game or app is running
 - slideshow, and dimming at night

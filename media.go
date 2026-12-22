@@ -11,6 +11,7 @@ import (
 
 	"github.com/fogleman/gg"
 	xdraw "golang.org/x/image/draw"
+	"golang.org/x/image/math/f64"
 )
 
 // Song is what the current music player reports.
@@ -165,12 +166,8 @@ func drawMedia(dc *gg.Context, l *Layout, w *Widget, s Song, col color.NRGBA, x,
 	if s.End > 0 {
 		bh := math.Round(math.Max(3, math.Min(6, H*0.06)))
 		th = H - bh*2.6
-		p := s.Pos
-		if s.Playing {
-			p += time.Since(s.At)
-		}
 		// moves in 2% steps, so the cooler isn't sent a new picture every second
-		f := math.Floor(math.Max(0, math.Min(1, float64(p)/float64(s.End)))*50) / 50
+		f := s.progress()
 		dc.SetColor(alpha(col, 0.25))
 		dc.DrawRectangle(x, y+H-bh, W, bh)
 		dc.Fill()
@@ -198,4 +195,125 @@ func songInfo() map[string]any {
 	defer media.Unlock()
 	s := media.song
 	return map[string]any{"title": s.Title, "artist": s.Artist, "app": s.App, "cover": s.Art != nil, "playing": s.Playing, "length": s.End.Seconds()}
+}
+
+// progress is how far into the song it is, 0 to 1, in 2% steps.
+func (s Song) progress() float64 {
+	if s.End <= 0 {
+		return 0
+	}
+	p := s.Pos
+	if s.Playing {
+		p += time.Since(s.At)
+	}
+	return math.Floor(math.Max(0, math.Min(1, float64(p)/float64(s.End)))*50) / 50
+}
+
+func spinning(l *Layout) bool {
+	for _, w := range l.Widgets {
+		if w.Type == "art" && (w.Style == "record" || w.Style == "disc") {
+			return nowPlaying().Playing
+		}
+	}
+	return false
+}
+
+// The disc turns slowly on purpose: the cooler shows about 4 pictures a second, and at a real
+// record's speed that would look like random jumps.
+var disc struct {
+	sync.Mutex
+	angle float64
+	at    time.Time
+}
+
+func discAngle(playing bool) float64 {
+	disc.Lock()
+	defer disc.Unlock()
+	if d := time.Since(disc.at).Seconds(); playing && d < 2 {
+		disc.angle = math.Mod(disc.angle+d*0.6, 2*math.Pi)
+	}
+	disc.at = time.Now()
+	return disc.angle
+}
+
+// drawDisc draws the cover as the label of a record with a needle, or as a whole disc.
+func drawDisc(dc *gg.Context, s Song, bg, col color.NRGBA, x, y, W, H float64, record bool) {
+	n := math.Min(W, H)
+	x, y = x+(W-n)/2, y+(H-n)/2
+	r := n / 2
+	cx, cy := x+r, y+r
+	if record {
+		r = n * 0.45
+		cx, cy = x+r+n*0.01, y+n-r-n*0.01
+	}
+	circle := func(q float64, c color.Color) {
+		dc.SetColor(c)
+		dc.DrawCircle(cx, cy, q)
+		dc.Fill()
+	}
+	black, line := color.NRGBA{16, 16, 17, 255}, color.NRGBA{52, 52, 55, 255}
+	label := r
+	if record {
+		circle(r, black)
+		dc.SetColor(line)
+		dc.SetLineWidth(1)
+		for _, k := range []float64{0.92, 0.79, 0.66} {
+			dc.DrawCircle(cx, cy, r*k)
+			dc.Stroke()
+		}
+		label = r * 0.56
+	}
+	a := discAngle(s.Playing)
+	if s.Art != nil {
+		d := int(math.Ceil(label * 2))
+		m := image.NewRGBA(image.Rect(0, 0, d, d))
+		k := float64(d) / float64(s.Art.Rect.Dx()) // source to disc
+		sin, cos := math.Sincos(a)
+		h, sh := float64(d)/2, float64(s.Art.Rect.Dx())/2
+		xdraw.BiLinear.Transform(m, f64.Aff3{k * cos, -k * sin, h - k*(cos*sh-sin*sh), k * sin, k * cos, h - k*(sin*sh+cos*sh)}, s.Art, s.Art.Rect, xdraw.Src, nil)
+		dc.DrawCircle(cx, cy, label)
+		dc.Clip()
+		dc.DrawImage(m, int(math.Round(cx-h)), int(math.Round(cy-h)))
+		dc.ResetClip()
+	} else {
+		circle(label, color.NRGBA{200, 16, 46, 255})
+		sin, cos := math.Sincos(a)
+		dc.SetColor(color.White) // a mark, so it can be seen turning
+		dc.DrawCircle(cx+cos*label*0.66, cy+sin*label*0.66, label*0.1)
+		dc.Fill()
+	}
+	if !record {
+		circle(label*0.2, color.NRGBA{225, 225, 225, 255})
+		circle(label*0.1, bg)
+		return
+	}
+	circle(r*0.035, color.NRGBA{235, 235, 235, 255})
+	// the needle starts at the rim, moves in with the song, and rests off the record when paused
+	px, py := x+n*0.93, y+n*0.09
+	reach := r * 1.02
+	if s.Playing {
+		reach = r * (0.93 - 0.31*s.progress())
+	}
+	t := 0.42 // where on the record it lands, clockwise from the right
+	tx, ty := cx+math.Cos(t)*reach, cy+math.Sin(t)*reach
+	if !s.Playing {
+		tx, ty = px+n*0.01, y+n*0.72
+	}
+	arm := color.NRGBA{232, 232, 230, 255}
+	dc.SetColor(arm)
+	dc.SetLineCapRound()
+	dc.SetLineWidth(n * 0.02)
+	dc.DrawLine(px, py, tx, ty)
+	dc.Stroke()
+	l := math.Hypot(tx-px, ty-py)
+	ux, uy := (tx-px)/l, (ty-py)/l
+	dc.SetLineCapButt()
+	dc.SetLineWidth(n * 0.05)
+	dc.DrawLine(tx-ux*n*0.05, ty-uy*n*0.05, tx+ux*n*0.04, ty+uy*n*0.04)
+	dc.Stroke()
+	dc.DrawCircle(px, py, n*0.055)
+	dc.Fill()
+	dc.SetColor(black)
+	dc.DrawCircle(px, py, n*0.022)
+	dc.Fill()
 }
