@@ -7,7 +7,6 @@ import (
 	"image/draw"
 	"image/gif"
 	_ "image/jpeg"
-	"image/png"
 	"math"
 	"os"
 	"path/filepath"
@@ -342,6 +341,13 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 		} else {
 			fitText2(dc, "No extra screen yet")
 		}
+	}
+	if !thumb && c.Detail != 2 && (l.Bg == "video" || l.Bg == "window" || l.Bg == "monitor" || l.Bg == "image" && strings.HasSuffix(strings.ToLower(l.Image), ".gif")) {
+		wide := 1
+		if c.Detail == 1 {
+			wide = 2
+		}
+		soften(img, wide, 2)
 	}
 	if l.Dim > 0 {
 		dc.SetColor(color.NRGBA{0, 0, 0, uint8(math.Min(l.Dim, 1) * 255)})
@@ -724,67 +730,3 @@ type buf struct{ b []byte }
 
 func (b *buf) Write(p []byte) (int, error) { b.b = append(b.b, p...); return len(p), nil }
 
-// The cooler unpacks each picture on a slow chip. Big ones make it stop answering and flash white,
-// so pictures are kept under a size: pixels that almost match a neighbor copy it, a bit more loosely
-// each round, until the file is small enough. Text and flat areas are not affected.
-var lastTol int
-
-func encodeSmall(img *image.RGBA, rotate bool, limit int) []byte {
-	b := encode(img, rotate, 0)
-	if len(b) <= limit {
-		lastTol = 0
-		return b
-	}
-	tols := []int{4, 8, 13, 19, 27, 37, 50, 70, 100}
-	for i := max(0, lastTol-1); i < len(tols); i++ {
-		lastTol = i
-		if b = encode(img, rotate, tols[i]); len(b) <= limit {
-			break
-		}
-	}
-	return b
-}
-
-// The official app always sends RGBA. Go drops the alpha channel from fully opaque images, so one
-// corner pixel is left at 254/255 to keep the same pixel format.
-func encode(img *image.RGBA, rotate bool, tol int) []byte {
-	n := image.NewNRGBA(img.Rect)
-	copy(n.Pix, img.Pix)
-	if rotate {
-		p := n.Pix
-		for i, j := 0, len(p)-4; i < j; i, j = i+4, j-4 {
-			for k := 0; k < 4; k++ {
-				p[i+k], p[j+k] = p[j+k], p[i+k]
-			}
-		}
-	}
-	for i := 3; i < len(n.Pix); i += 4 {
-		n.Pix[i] = 255
-	}
-	if tol > 0 {
-		p, st := n.Pix, n.Stride
-		o := append([]byte(nil), p...)
-		same := func(a, b int) bool { return o[a] == o[b] && o[a+1] == o[b+1] && o[a+2] == o[b+2] }
-		near := func(a, b int) bool {
-			for k := 0; k < 3; k++ {
-				if d := int(p[a+k]) - int(p[b+k]); d > tol || d < -tol {
-					return false
-				}
-			}
-			return true
-		}
-		for i := 4; i < len(p); i += 4 {
-			switch {
-			case same(i, i-4) || i >= st && same(i, i-st): // flat color: leave it alone, or edges smear across it
-			case i >= st && near(i, i-st):
-				copy(p[i:i+3], p[i-st:i-st+3])
-			case i%st != 0 && near(i, i-4):
-				copy(p[i:i+3], p[i-4:i-1])
-			}
-		}
-	}
-	n.Pix[3] = 254
-	var b buf
-	(&png.Encoder{CompressionLevel: png.DefaultCompression}).Encode(&b, n)
-	return b.b
-}

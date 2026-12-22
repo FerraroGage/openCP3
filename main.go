@@ -158,9 +158,10 @@ func renderLoop() {
 		spin := spinning(lay)
 		lit := usesRGB(lay)
 		moving = moving || spin || lit
-		limit := []int{34, 20, 70}[max(0, min(c.Detail, 2))] << 10
+		detail := max(0, min(c.Detail, 2)) // normal, low, high
+		limit := []int{36, 26, 70}[detail] << 10
 		if moving {
-			limit = limit * 6 / 10
+			limit = []int{24, 16, 45}[detail] << 10
 		}
 		data := encodeSmall(render(&c), c.Rotate, limit)
 		useMedia(&c.Layouts[c.Active])

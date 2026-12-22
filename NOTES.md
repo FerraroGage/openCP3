@@ -1,7 +1,7 @@
-- light and dark mode for both editor arrangements, or follow Windows
-- three light themes (Blue, White, Green) and three dark ones (Charcoal, Black, Navy)
-- Studio arrangement: widgets on the left, layouts along the bottom
+- album covers, photos and videos no longer smear into vertical streaks
+- Settings and Automation moved to the top right and open in their own window
+- the right side is only for the layout now: a list of everything on the screen, and the options for the one you pick
 
-New in 2.6: menus for CPU, GPU, memory, network, music and shapes, CPU temperature through Argus (see the README), swap what a widget shows, custom names and fonts, exact position and size.
+New in 2.7: light and dark mode with six color themes, and a second arrangement called Studio.
 
 Still a beta, only used on one PC with one DC360 Pro. The installer isn't signed, so Windows might warn you.

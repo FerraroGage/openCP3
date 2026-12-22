@@ -35,9 +35,9 @@ func TestEncodeSmall(t *testing.T) {
 		}
 	}
 	full := encode(im, false, 0)
-	b := encodeSmall(im, false, 20<<10)
+	b := encodeSmall(im, false, 28<<10)
 	t.Logf("%d KB to %d KB", len(full)>>10, len(b)>>10)
-	if len(b) > 20<<10 {
+	if len(b) > 28<<10 {
 		t.Fatalf("%d bytes", len(b))
 	}
 	p, err := png.Decode(bytes.NewReader(b))

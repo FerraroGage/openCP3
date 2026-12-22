@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"image/color"
+	"os"
 	"time"
 )
 
@@ -22,6 +23,11 @@ func readMedia(on func() bool, put func(Song)) {
 		}
 	}
 	a, c := cover(im, "")
+	if f, err := os.Open(os.Getenv("COVER")); err == nil {
+		if p, _, err := image.Decode(f); err == nil {
+			a, c = cover(p, "")
+		}
+	}
 	t := time.Now()
 	for ; on(); time.Sleep(time.Second) {
 		put(Song{Title: "Low Desert (Official Audio)", Artist: "The Night Shift", Pos: 80 * time.Second, End: 200 * time.Second, At: t, Playing: true, Art: a, Color: c})
