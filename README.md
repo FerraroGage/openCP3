@@ -43,6 +43,10 @@ Not tested yet:
 
 Settings are saved in `%LOCALAPPDATA%\openCP3`. No accounts and no tracking. It goes online for two things: checking this repo for updates, and playing YouTube if you use a video link. The editor is a local page on `127.0.0.1:17630`.
 
+There are two looks for the editor, Daylight and Studio. Switch in Settings.
+
+![Studio look](docs/studio.png)
+
 ## Updates
 
 It checks the releases here once a day and installs a new one when the editor is closed. The download has to match the checksum GitHub lists or it gets thrown out. Turn it off in Settings.

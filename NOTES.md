@@ -1,3 +1,7 @@
+- Studio look: a dark version of the editor, in Settings under Look
+
+From 2.6.0:
+
 - new look for the editor, with menus for CPU, GPU, memory, network, music and shapes
 - CPU temperature, power and speed (from Argus, see the README), GPU power, speed and fan, memory in GB
 - change what a widget shows without losing its size and style

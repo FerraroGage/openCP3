@@ -71,6 +71,7 @@ type Config struct {
 	Fahrenheit bool     `json:"fahrenheit"`
 	Autostart  bool     `json:"autostart"`
 	Paused     bool     `json:"paused"`
+	Look       string   `json:"look"`   // editor: "" Daylight, "studio" Studio
 	Detail     int      `json:"detail"` // picture detail: 0 normal, 1 low, 2 high
 	AutoUpdate bool     `json:"autoUpdate"`
 	Cycle      int      `json:"cycle"` // seconds per layout, 0 = off
