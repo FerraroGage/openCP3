@@ -29,7 +29,7 @@ function Look($w, $name) {
   [Wn]::GetWindowRect($w, [ref]$r) | Out-Null; [Wn]::GetClientRect($w, [ref]$c) | Out-Null; [Wn]::ClientToScreen($w, [ref]$o) | Out-Null
   $b = [Drawing.Bitmap]::new($c.Rt, $c.B); $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($o.L, $o.T, 0, 0, $b.Size); $g.Dispose(); $b.Save("$pwd/shots/$name.png")
   $n = @{}; for ($y = 2; $y -lt $c.B; $y += 9) { for ($x = 2; $x -lt $c.Rt; $x += 9) { $n["$($b.GetPixel($x, $y))"] = 1 } }
-  $bar = $b.GetPixel([int]($c.Rt * .3), 8); $b.Dispose()
+  $bar = $b.GetPixel(7, 7); $b.Dispose()
   Write-Host "$name window: $($c.Rt)x$($c.B), Windows title bar $($o.T - $r.T) px, bar color $($bar.R),$($bar.G),$($bar.B), $($n.Count) colors"
   return @{ X = $o.L; Y = $o.T; W = $c.Rt; H = $c.B; Top = $o.T - $r.T; Bar = $bar; Colors = $n.Count }
 }
