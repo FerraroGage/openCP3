@@ -36,8 +36,15 @@ func face(name string, size float64) font.Face {
 	}
 	t, ok := fonts[name]
 	if !ok {
-		if f, has := fontFiles[name]; has {
-			if b, err := os.ReadFile(filepath.Join(os.Getenv("WINDIR"), "Fonts", f)); err == nil {
+		f, has := fontFiles[name]
+		if !has {
+			f, has = installedFonts()[name]
+		}
+		if has {
+			if !filepath.IsAbs(f) {
+				f = filepath.Join(os.Getenv("WINDIR"), "Fonts", f)
+			}
+			if b, err := os.ReadFile(f); err == nil {
 				t, _ = truetype.Parse(b)
 			}
 		}
@@ -349,6 +356,10 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 		}
 		soften(img, wide, 2)
 	}
+	blur(img, int(l.Blur))
+	if l.Gray {
+		gray(img)
+	}
 	if l.Dim > 0 {
 		dc.SetColor(color.NRGBA{0, 0, 0, uint8(math.Min(l.Dim, 1) * 255)})
 		dc.DrawRectangle(0, 0, LW, LH)
@@ -363,17 +374,17 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 		}
 	}
 	for i := range l.Widgets {
-		w := &l.Widgets[i]
-		switch {
-		case w.Type == "shape" && w.RGB && live:
-			drawShape(dc, w, nil, &grid)
-		case w.RGB && live && w.Type != "art":
-			plain := *w
-			plain.Color = "#ffffff"
-			passthrough(img, grid, func(d *gg.Context) { drawWidget(d, c, l, &plain, &s, accent) })
-		default:
-			drawWidget(dc, c, l, w, &s, accent)
+		g := &grid
+		if !live {
+			g = nil
 		}
+		drawItem(img, dc, c, l, &l.Widgets[i], &s, accent, g)
+	}
+	if l.Frame > 0 {
+		dc.SetColor(hexc(l.FrameC, accent))
+		dc.SetLineWidth(l.Frame)
+		dc.DrawRectangle(l.Frame/2, l.Frame/2, LW-l.Frame, LH-l.Frame)
+		dc.Stroke()
 	}
 	textShadow = false
 	if t, ok := s.V["gputemp"]; ok && c.GpuWarn > 0 && t >= float64(c.GpuWarn) && !thumb {
@@ -405,6 +416,9 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 	col := hexc(w.Color, accent)
 	if w.Color == "@2" {
 		col = hexc(l.Accent2, accent)
+	}
+	if w.alert(c, s) {
+		col = hexc(w.WarnC, color.NRGBA{230, 40, 40, 255})
 	}
 	x, y, W, H := w.X, w.Y, math.Max(w.W, 8), math.Max(w.H, 8)
 	dc.SetColor(col)
@@ -445,37 +459,47 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		return
 	case "clock":
 		if w.Style == "stacked" {
-			hh, gap := time.Now().Format("03"), H*0.03
-			if c.H24 {
-				hh = time.Now().Format("15")
+			t, hh, gap := w.now(), "03", H*0.03
+			if w.h24(c) {
+				hh = "15"
 			}
-			fitText(dc, l.Font, hh, "00", x, y, W, H/2-gap, w.Align)
-			dc.SetColor(hexc(l.Accent2, col))
-			fitText(dc, l.Font, time.Now().Format("04"), "00", x, y+H/2+gap, W, H/2-gap, w.Align)
+			n := 2.0
+			if w.Seconds {
+				n = 3
+			}
+			each := (H - gap*2*(n-1)) / n
+			fitText(dc, l.Font, t.Format(hh), "00", x, y, W, each, w.Align)
+			if w.Color == "" || w.Color == "@2" {
+				dc.SetColor(hexc(l.Accent2, col))
+			}
+			fitText(dc, l.Font, t.Format("04"), "00", x, y+each+gap*2, W, each, w.Align)
+			if w.Seconds {
+				dc.SetColor(alpha(col, 0.6))
+				fitText(dc, l.Font, t.Format("05"), "00", x, y+2*(each+gap*2), W, each, w.Align)
+			}
 			return
 		}
 		if w.Style == "analog" {
-			analog(dc, x+W/2, y+H/2, math.Min(W, H)/2-2, col)
+			analog(dc, w, x+W/2, y+H/2, math.Min(W, H)/2-2, col)
 			return
 		}
-		f, probe := "3:04 PM", "10:08 PM"
-		if c.H24 {
-			f, probe = "15:04", "20:08"
-		} else if W/H < 3.4 { // no room for AM/PM
-			f, probe = "3:04", "10:08"
-		}
-		fitText(dc, l.Font, time.Now().Format(f), probe, x, y, W, H, w.Align)
+		t, probe := clockText(c, w, W/H)
+		fitText(dc, l.Font, t, probe, x, y, W, H, w.Align)
 		return
 	case "date":
-		t := time.Now().Format("Mon, Jan 2")
-		fitText(dc, l.Font, t, "Wed, Nov 28", x, y, W, H, w.Align)
+		f, ok := dateLayouts[w.Format]
+		if !ok {
+			f = dateLayouts[""]
+		}
+		fitText(dc, l.Font, w.cased(w.now().Format(f)), w.cased(dateProbes[w.Format]), x, y, W, H, w.Align)
 		return
 	case "text":
-		fitText(dc, l.Font, w.Text, w.Text, x, y, W, H, w.Align)
+		t := w.cased(fillIn(c, s, w, w.Text))
+		fitText(dc, l.Font, t, t, x, y, W, H, w.Align)
 		return
 	case "art":
 		if w.Style == "record" || w.Style == "disc" {
-			drawDisc(dc, nowPlaying(), hexc(l.C1, color.NRGBA{}), col, x, y, W, H, w.Style == "record")
+			drawDisc(dc, w, nowPlaying(), hexc(l.C1, color.NRGBA{}), col, x, y, W, H, w.Style == "record")
 			return
 		}
 		drawArt(dc, nowPlaying(), col, x, y, W, H, w.Radius)
@@ -485,14 +509,20 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		return
 	case "procs":
 		rows := max(1, int(H/27))
+		if w.Rows > 0 {
+			rows = w.Rows
+		}
 		rh := H / float64(rows)
 		for i := 0; i < rows && i < len(s.Procs); i++ {
 			p, ry := s.Procs[i], y+float64(i)*rh
 			dc.SetColor(alpha(col, 0.16))
+			if w.NoBar {
+				dc.SetColor(color.Transparent)
+			}
 			dc.DrawRectangle(x, ry, math.Max(2, W*math.Min(1, p.CPU/100)), rh-4)
 			dc.Fill()
 			dc.SetColor(col)
-			n := strings.TrimSuffix(p.Name, ".exe")
+			n := w.cased(strings.TrimSuffix(p.Name, ".exe"))
 			dc.SetFontFace(face(l.Font, math.Min(rh*0.58, 18)))
 			for len(n) > 3 {
 				if tw, _ := dc.MeasureString(n); tw <= W*0.7 {
@@ -507,14 +537,24 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		return
 	}
 	val, unit, frac := metric(c, s, w.source())
+	full := unit
+	val, unit, frac = adjust(c, s, w, val, unit, frac)
 	frac = math.Max(0, math.Min(1, frac))
 	name := metricName[w.Type]
 	if w.Text != "" {
 		name = w.Text
 	}
 	probe := "100" + unit
-	if p, ok := probes[unit]; ok {
-		probe, unit = p, " "+unit
+	if p, ok := probes[full]; ok {
+		probe = p
+		if w.NoUnit {
+			probe = strings.TrimSuffix(p, " "+full)
+		} else {
+			unit = " " + unit
+		}
+	}
+	if w.Digits > 0 {
+		probe = "0" + strings.Repeat("0", w.Digits-1) + probe
 	}
 	if w.Type == "pump" || w.Type == "fan" {
 		probe, unit = "8888", ""
@@ -525,7 +565,15 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 			unit = ""
 		}
 	}
+	name = w.cased(name)
 	dimc := alpha(col, 0.72)
+	if w.NameC != "" {
+		dimc = hexc(w.NameC, dimc)
+	}
+	ns := w.NameSize
+	if ns == 0 {
+		ns = 1
+	}
 	switch w.Style {
 	case "level":
 		if w.Type == "gputemp" || w.Type == "cputemp" {
@@ -534,12 +582,18 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		if w.Text != "" {
 			name = w.Text
 		}
+		name = w.cased(name)
 		// one solid block that fills up; the text flips color where the fill passes behind it
 		bgc := hexc(l.C1, color.NRGBA{0, 0, 0, 255})
 		tall := H > W*1.3
 		fx, fy, fw, fh := x, y, W*frac, H
 		if tall {
 			fx, fy, fw, fh = x, y+H*(1-frac), W, H*frac
+			if w.Flip {
+				fy = y
+			}
+		} else if w.Flip {
+			fx = x + W*(1-frac)
 		}
 		words := func(q color.NRGBA) {
 			dc.SetColor(q)
@@ -562,64 +616,101 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 	case "ring":
 		r := math.Min(W, H)/2 - 1
 		lw := r * 0.17
+		if w.Thick > 0 {
+			lw = math.Min(w.Thick, r*0.6)
+		}
+		sweep := w.Sweep
+		if sweep == 0 {
+			sweep = 280
+		}
 		cx, cy := x+W/2, y+H/2
-		a0, a1 := gg.Radians(130), gg.Radians(410)
+		a0 := gg.Radians(270 - sweep/2)
+		if sweep >= 360 {
+			a0 = gg.Radians(270)
+		}
+		a1 := a0 + gg.Radians(sweep)
 		dc.SetLineWidth(lw)
 		dc.SetLineCapRound()
+		if w.Square {
+			dc.SetLineCapButt()
+		}
 		dc.SetColor(alpha(col, 0.18))
 		dc.DrawArc(cx, cy, r-lw/2, a0, a1)
 		dc.Stroke()
 		if frac > 0.004 {
 			dc.SetColor(col)
-			dc.DrawArc(cx, cy, r-lw/2, a0, a0+(a1-a0)*frac)
+			if w.Flip {
+				dc.DrawArc(cx, cy, r-lw/2, a1-(a1-a0)*frac, a1)
+			} else {
+				dc.DrawArc(cx, cy, r-lw/2, a0, a0+(a1-a0)*frac)
+			}
 			dc.Stroke()
 		}
 		dc.SetColor(col)
 		fitText(dc, l.Font, val+unit, probe, cx-r*0.66, cy-r*0.36, r*1.32, r*0.68, "center")
 		if w.Label {
 			dc.SetColor(dimc)
-			fitText(dc, l.Font, name, name, cx-r*0.5, cy+r*0.62, r, r*0.27, "center")
+			fitText(dc, l.Font, name, name, cx-r*0.5, cy+r*0.62-r*0.27*(ns-1)/2, r, r*0.27*ns, "center")
 		}
 	case "bar":
 		bh := math.Max(5, H*0.26)
+		if w.Thick > 0 {
+			bh = math.Min(w.Thick, H*0.8)
+		}
+		cr := bh / 2
+		if w.Square {
+			cr = 0
+		}
 		th := H - bh - 4
 		if w.Label {
 			dc.SetColor(dimc)
-			fitText(dc, l.Font, name, name, x, y, W*0.45, th*0.8, "left")
+			fitText(dc, l.Font, name, name, x, y, W*0.45, th*0.8*ns, "left")
 		}
 		dc.SetColor(col)
 		fitText(dc, l.Font, val+unit, probe, x+W*0.45, y, W*0.55, th, "right")
 		dc.SetColor(alpha(col, 0.2))
-		dc.DrawRoundedRectangle(x, y+H-bh, W, bh, bh/2)
+		dc.DrawRoundedRectangle(x, y+H-bh, W, bh, cr)
 		dc.Fill()
 		dc.SetColor(col)
-		dc.DrawRoundedRectangle(x, y+H-bh, math.Max(bh, W*frac), bh, bh/2)
+		bw := math.Max(bh, W*frac)
+		bx := x
+		if w.Flip {
+			bx = x + W - bw
+		}
+		dc.DrawRoundedRectangle(bx, y+H-bh, bw, bh, cr)
 		dc.Fill()
 	case "blocks":
 		bh := H * 0.42
 		th := H - bh - 5
 		if w.Label {
 			dc.SetColor(dimc)
-			fitText(dc, l.Font, name, name, x, y, W*0.45, th*0.8, "left")
+			fitText(dc, l.Font, name, name, x, y, W*0.45, th*0.8*ns, "left")
 		}
 		dc.SetColor(col)
 		fitText(dc, l.Font, val+unit, probe, x+W*0.45, y, W*0.55, th, "right")
 		n := max(4, int(W/13))
+		if w.Lights > 0 {
+			n = w.Lights
+		}
 		step := W / float64(n)
+		gp := 3.0
+		if w.Gap > 0 {
+			gp = math.Min(w.Gap, step*0.8)
+		}
 		on := int(math.Round(frac * float64(n)))
 		for i := 0; i < n; i++ {
 			dc.SetColor(alpha(col, 0.16))
-			if i < on {
+			if !w.Flip && i < on || w.Flip && i >= n-on {
 				dc.SetColor(col)
 			}
-			dc.DrawRectangle(x+float64(i)*step, y+H-bh, step-3, bh)
+			dc.DrawRectangle(x+float64(i)*step, y+H-bh, step-gp, bh)
 			dc.Fill()
 		}
 	case "graph":
 		th := math.Min(26, H*0.34)
 		if w.Label {
 			dc.SetColor(dimc)
-			fitText(dc, l.Font, name, name, x, y, W*0.5, th*0.8, "left")
+			fitText(dc, l.Font, name, name, x, y, W*0.5, th*0.8*ns, "left")
 		}
 		dc.SetColor(col)
 		fitText(dc, l.Font, val+unit, probe, x+W*0.45, y, W*0.55, th, "right")
@@ -627,12 +718,19 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		gy, gh := y+th+4, H-th-4
 		cc := *c
 		if len(h) > 1 {
-			step := W / 59
+			span := 60
+			if w.Span > 1 {
+				span = min(60, w.Span)
+			}
+			h = h[max(0, len(h)-span):]
+			step := W / float64(span-1)
 			px := x + W - step*float64(len(h)-1)
 			sx := px
 			pts := make([][2]float64, len(h))
 			for i, v := range h {
-				_, _, fr := metric(&cc, &Snapshot{V: map[string]float64{w.source(): v, "ramtotal": s.V["ramtotal"], "vramtotal": s.V["vramtotal"]}}, w.source())
+				at := &Snapshot{V: map[string]float64{w.source(): v, "ramtotal": s.V["ramtotal"], "vramtotal": s.V["vramtotal"]}}
+				v1, u1, fr := metric(&cc, at, w.source())
+				_, _, fr = adjust(&cc, at, w, v1, u1, fr)
 				pts[i] = [2]float64{px, gy + gh - 1.5 - (gh-3)*math.Max(0, math.Min(1, fr))}
 				px += step
 			}
@@ -643,8 +741,14 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 			dc.LineTo(x+W, gy+gh)
 			dc.ClosePath()
 			dc.SetColor(alpha(col, 0.2))
+			if w.NoFill {
+				dc.SetColor(color.Transparent)
+			}
 			dc.Fill()
 			dc.SetLineWidth(2)
+			if w.Thick > 0 {
+				dc.SetLineWidth(math.Min(w.Thick, 10))
+			}
 			for _, p := range pts {
 				dc.LineTo(p[0], p[1])
 			}
@@ -657,12 +761,18 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 	default:
 		lh := 0.0
 		if w.Label {
-			lh = H * 0.24
+			lh = math.Min(H*0.24*ns, H*0.6)
+		}
+		ny, vy := y, y+lh
+		if w.NameLow {
+			ny, vy = y+H-lh, y
+		}
+		if w.Label {
 			dc.SetColor(dimc)
-			fitText(dc, l.Font, name, name, x, y, W, lh*0.9, w.Align)
+			fitText(dc, l.Font, name, name, x, ny+lh*0.05, W, lh*0.9, w.Align)
 		}
 		dc.SetColor(col)
-		fitText(dc, l.Font, val+unit, probe, x, y+lh, W, H-lh, w.Align)
+		fitText(dc, l.Font, val+unit, probe, x, vy, W, H-lh, w.Align)
 	}
 }
 
@@ -670,13 +780,13 @@ func lumOf(c color.NRGBA) float64 {
 	return (0.3*float64(c.R) + 0.59*float64(c.G) + 0.11*float64(c.B)) / 255
 }
 
-func analog(dc *gg.Context, cx, cy, r float64, col color.NRGBA) {
+func analog(dc *gg.Context, w *Widget, cx, cy, r float64, col color.NRGBA) {
 	at := func(turn, d float64) (float64, float64) {
 		a := turn*2*math.Pi - math.Pi/2
 		return cx + math.Cos(a)*d, cy + math.Sin(a)*d
 	}
 	dc.SetLineCapRound()
-	for i := 0; i < 60; i++ {
+	for i := 0; i < 60 && !w.NoTicks; i++ {
 		in, w, a := r*0.95, 1.2, 0.4
 		if i%5 == 0 {
 			in, w, a = r*0.86, 3.2, 0.95
@@ -688,7 +798,7 @@ func analog(dc *gg.Context, cx, cy, r float64, col color.NRGBA) {
 		dc.DrawLine(x0, y0, x1, y1)
 		dc.Stroke()
 	}
-	t := time.Now()
+	t := w.now()
 	m := float64(t.Minute()) + float64(t.Second())/60
 	hand := func(turn, d, w float64) {
 		x1, y1 := at(turn, d)
@@ -699,8 +809,10 @@ func analog(dc *gg.Context, cx, cy, r float64, col color.NRGBA) {
 	dc.SetColor(col)
 	hand((float64(t.Hour()%12)+m/60)/12, r*0.52, r*0.085)
 	hand(m/60, r*0.8, r*0.05)
-	dc.SetColor(color.NRGBA{217, 84, 60, 255})
-	hand(float64(t.Second())/60, r*0.84, r*0.02)
+	dc.SetColor(hexc(w.NameC, color.NRGBA{217, 84, 60, 255}))
+	if !w.NoBar {
+		hand(float64(t.Second())/60, r*0.84, r*0.02)
+	}
 	dc.DrawCircle(cx, cy, r*0.055)
 	dc.Fill()
 }

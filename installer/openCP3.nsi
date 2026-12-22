@@ -2,7 +2,7 @@
 Unicode true
 !include MUI2.nsh
 !ifndef VER
-!define VER "2.8.1"
+!define VER "2.9.0"
 !endif
 Name "openCP3"
 OutFile "..\openCP3-Setup.exe"
@@ -34,6 +34,16 @@ Section
   nsExec::Exec 'taskkill /IM CoolerScreen.exe /F'
   Sleep 800
   SetOutPath "$INSTDIR"
+  ; Windows can keep a closed program's file locked for a while, but it can still be renamed.
+  StrCpy $0 1
+  move:
+    Delete "$INSTDIR\openCP3-old$0.exe"
+    IfFileExists "$INSTDIR\openCP3-old$0.exe" 0 +4
+      IntOp $0 $0 + 1
+      IntCmp $0 9 +2 0 +2
+      Goto move
+    Rename "$INSTDIR\openCP3.exe" "$INSTDIR\openCP3-old$0.exe"
+  ClearErrors
   File "..\openCP3.exe"
   File "..\LICENSE"
   File "..\THIRD_PARTY.txt"
@@ -60,6 +70,7 @@ Section Uninstall
   nsExec::Exec 'taskkill /IM openCP3.exe /F'
   Sleep 800
   Delete "$INSTDIR\openCP3.exe"
+  Delete "$INSTDIR\openCP3-old*.exe"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD_PARTY.txt"
   Delete "$INSTDIR\Uninstall.exe"

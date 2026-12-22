@@ -23,7 +23,8 @@ The installer isn't signed, so Windows might warn you about it or block it. You 
 - pictures, GIFs, a YouTube link, a video file or a live window as the background. Drag it around and scroll to zoom
 - 21 templates to start from, in any of 8 color sets
 - CPU, GPU, memory, network, clock, music, text and shapes, sorted into menus. Swap what a widget shows and it keeps its size and style
-- rename a widget, give it its own font and color, or type an exact position
+- change nearly everything about a widget: font, color, name, scale, thickness, box, border, tilt, see-through, a warning color when it gets high
+- put live values in text, like `GPU {gputemp}`
 - drag widgets, pictures and video links straight onto the screen
 - switch layouts when a game or app is running
 - slideshow, and dimming at night

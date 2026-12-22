@@ -80,6 +80,36 @@ func regString(root syscall.Handle, path, name string) string {
 	return syscall.UTF16ToString(b[:])
 }
 
+var fontOnce sync.Once
+var fontList map[string]string
+
+// installedFonts lists the TrueType fonts Windows has, by name.
+func installedFonts() map[string]string {
+	fontOnce.Do(func() {
+		fontList = map[string]string{}
+		for _, root := range []syscall.Handle{syscall.HKEY_LOCAL_MACHINE, syscall.HKEY_CURRENT_USER} {
+			var h syscall.Handle
+			if syscall.RegOpenKeyEx(root, u16(`SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts`), 0, syscall.KEY_READ, &h) != nil {
+				continue
+			}
+			for i := 0; ; i++ {
+				name, val := make([]uint16, 512), make([]uint16, 1024)
+				n, m := uint32(len(name)), uint32(len(val)*2)
+				r, _, _ := adv.NewProc("RegEnumValueW").Call(uintptr(h), uintptr(i), uintptr(unsafe.Pointer(&name[0])), uintptr(unsafe.Pointer(&n)), 0, 0, uintptr(unsafe.Pointer(&val[0])), uintptr(unsafe.Pointer(&m)))
+				if r != 0 {
+					break
+				}
+				f := syscall.UTF16ToString(val)
+				if strings.HasSuffix(strings.ToLower(f), ".ttf") {
+					fontList[strings.TrimSpace(strings.TrimSuffix(syscall.UTF16ToString(name), "(TrueType)"))] = f
+				}
+			}
+			syscall.RegCloseKey(h)
+		}
+	})
+	return fontList
+}
+
 func setAutostart(on bool) {
 	var h syscall.Handle
 	if syscall.RegOpenKeyEx(syscall.HKEY_CURRENT_USER, u16(`Software\Microsoft\Windows\CurrentVersion\Run`), 0, syscall.KEY_SET_VALUE, &h) != nil {

@@ -139,6 +139,10 @@ func renderLoop() {
 	}
 	for {
 		start := time.Now()
+		if leaving.Load() { // an update is replacing this copy: let go of the cooler first
+			drop()
+			os.Exit(0)
+		}
 		c := getCfg()
 		choose(&c)
 		wp := false
@@ -307,6 +311,14 @@ func handler() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(encode(renderAs(&c, true), false, 0))
 	})
+	m.HandleFunc("GET /api/fonts", func(w http.ResponseWriter, r *http.Request) {
+		names := []string{}
+		for n := range installedFonts() {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		js(w, names)
+	})
 	m.HandleFunc("GET /api/templates", func(w http.ResponseWriter, r *http.Request) { js(w, templates()) })
 	m.HandleFunc("POST /api/preview", func(w http.ResponseWriter, r *http.Request) {
 		c := getCfg()
@@ -405,13 +417,21 @@ func handler() http.Handler {
 func main() {
 	auto := len(os.Args) > 1 && os.Args[1] == "--autostart"
 	ln, err := net.Listen("tcp", addr)
-	if err != nil { // already running: just show the editor
-		if !auto {
-			openEditor()
+	for i := 0; err != nil && i < 60; i++ { // after an update the old copy can take a while to go
+		if running() { // already open: just show the editor
+			if !auto {
+				openEditor()
+			}
+			return
 		}
+		time.Sleep(time.Second)
+		ln, err = net.Listen("tcp", addr)
+	}
+	if err != nil {
 		return
 	}
 	loadCfg()
+	go cleanOld()
 	setAutostart(getCfg().Autostart)
 	go http.Serve(ln, handler())
 	go statLoop()

@@ -28,6 +28,7 @@ type Widget struct {
 	Thick  float64 `json:"thick"`  // shape: line width
 	Font   string  `json:"font"`   // "" = the layout's font
 	Sensor string  `json:"sensor"` // pump and fan: which motherboard reading, "" = automatic
+	Extra
 }
 
 type Layout struct {
@@ -52,6 +53,10 @@ type Layout struct {
 	Shadow  bool     `json:"shadow"`
 	Skip    bool     `json:"skip"` // leave out when cycling
 	Font    string   `json:"font"`
+	Blur    float64  `json:"blur"` // background
+	Gray    bool     `json:"gray"`
+	Frame   float64  `json:"frame"` // border around the screen
+	FrameC  string   `json:"frameC"`
 	Widgets []Widget `json:"widgets"`
 }
 
@@ -74,6 +79,10 @@ type Config struct {
 	Look       string   `json:"look"` // editor: "" menus on top, "studio" menus on the left
 	Mode       string   `json:"mode"` // light, dark, auto, or "" for the usual one of that look
 	LightTheme string   `json:"lightTheme"`
+	UIColor    string   `json:"uiColor"` // own accent color for the editor
+	UIScale    float64  `json:"uiScale"`
+	NoSnap     bool     `json:"noSnap"`
+	Grid       int      `json:"grid"` // editor: move in steps of this many pixels
 	DarkTheme  string   `json:"darkTheme"`
 	Detail     int      `json:"detail"` // picture detail: 0 normal, 1 low, 2 high
 	AutoUpdate bool     `json:"autoUpdate"`

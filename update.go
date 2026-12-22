@@ -14,14 +14,17 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 const (
-	version   = "2.8.1"
 	repo      = "FerraroGage/openCP3"
 	setupName = "openCP3-Setup.exe"
 )
+
+// variables, so the Windows check can build an "old" copy that updates from a stand-in for GitHub
+var version = "2.9.0"
 
 var releasesURL = "https://api.github.com/repos/" + repo + "/releases?per_page=10"
 var downloadPrefix = "https://github.com/" + repo + "/releases/download/"
@@ -177,11 +180,20 @@ func checkUpdate(install bool) (err error) {
 	logf("installing %s", best)
 	setUpd("Installing " + upd.latest)
 	done = true
-	if err = runInstaller(p); err != nil { // the installer closes this app and reopens it
+	if err = runInstaller(p); err != nil {
 		logf("update: %v", err)
+		done = false
 		err = errors.New("Windows wouldn't run the update. Install it yourself from the GitHub page.")
 		setUpd(err.Error())
+		return err
 	}
+	// Get out of the installer's way. It opens the new version when it is done.
+	go func() {
+		time.Sleep(1500 * time.Millisecond)
+		leaving.Store(true)
+		time.Sleep(4 * time.Second)
+		os.Exit(0)
+	}()
 	return err
 }
 
@@ -190,6 +202,38 @@ func stale(d time.Duration) bool {
 	upd.Lock()
 	defer upd.Unlock()
 	return time.Since(upd.checked) > d
+}
+
+var leaving atomic.Bool
+
+// running tells whether another copy of this same version is already up.
+func running() bool {
+	cl := http.Client{Timeout: 2 * time.Second}
+	r, err := cl.Get("http://" + addr + "/api/update")
+	if err != nil {
+		return false
+	}
+	defer r.Body.Close()
+	var v struct{ Current string }
+	return json.NewDecoder(r.Body).Decode(&v) == nil && v.Current == version
+}
+
+// cleanOld removes the copies an update moved aside.
+func cleanOld() {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	for i := 0; i < 5; i++ {
+		old, _ := filepath.Glob(filepath.Join(filepath.Dir(exe), "openCP3-old*.exe"))
+		if len(old) == 0 {
+			return
+		}
+		for _, p := range old {
+			os.Remove(p)
+		}
+		time.Sleep(20 * time.Second)
+	}
 }
 
 func updateLoop() {

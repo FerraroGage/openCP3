@@ -216,6 +216,9 @@ func drawShape(dc *gg.Context, w *Widget, col color.Color, g *Grid) {
 	}
 	n := w.Lights
 	gap := math.Max(2, t*0.3)
+	if w.Gap > 0 {
+		gap = w.Gap
+	}
 	if n == 0 { // one unbroken line; still cut finely enough for the colors to move along it
 		if g == nil {
 			for _, p := range pieces {

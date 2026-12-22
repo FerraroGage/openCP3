@@ -64,10 +64,27 @@ $b = [Drawing.Bitmap]::new((Resolve-Path shots/rgb.png).Path); $rl = 0; $bl = 0
 for ($y = 0; $y -lt 320; $y++) { if ($b.GetPixel(5, $y).R -gt 200) { $rl++ }; if ($b.GetPixel(234, $y).B -gt 200) { $bl++ } }
 $b.Dispose(); Write-Host "lights: red $rl, blue $bl"
 if ($rl -lt 150 -or $bl -lt 150) { throw 'SignalRGB colors did not reach the screen' }
-# updating over a running copy
-Setup
-Start-Sleep 3
+# updating: an old copy finds the new version, installs it and comes back by itself.
+# Its file is held open the whole time, which is what a program stuck on a USB device looks like.
+$dir = "$env:LOCALAPPDATA\Programs\openCP3"
+$new = (Invoke-RestMethod "$u/api/update").current
+Stop-Process -Name openCP3 -Force; Start-Sleep 3
+Copy-Item old-copy.exe "$dir\openCP3.exe" -Force
+$sum = (Get-FileHash openCP3-Setup.exe).Hash.ToLower()
+New-Item -ItemType Directory -Force web | Out-Null; Copy-Item openCP3-Setup.exe web
+"[{`"tag_name`":`"v$new-beta`",`"body`":`"- test`",`"assets`":[{`"name`":`"openCP3-Setup.exe`",`"browser_download_url`":`"http://127.0.0.1:9777/openCP3-Setup.exe`",`"digest`":`"sha256:$sum`"}]}]" | Set-Content web/list.json
+Start-Process python '-m http.server 9777 --bind 127.0.0.1 --directory web' -WindowStyle Hidden
+Start-Process "$dir\openCP3.exe" '--autostart'
 Up | Out-Null
+$was = (Invoke-RestMethod "$u/api/update").current
+$lock = [IO.File]::Open("$dir\openCP3.exe", 'Open', 'Read', [IO.FileShare]'Read,Delete')
+$t = Get-Date
+Invoke-RestMethod "$u/api/update?install=1" -Method Post -Headers $h -Body '' | Out-Null
+$now = ''
+for ($i = 0; $i -lt 60 -and $now -ne $new; $i++) { Start-Sleep 1; try { $now = (Invoke-RestMethod "$u/api/update" -TimeoutSec 2).current } catch {} }
+$lock.Close()
+Write-Host "self-update: $was to $now in $([Math]::Round(((Get-Date) - $t).TotalSeconds)) seconds"
+if ($was -ne '1.0.0' -or $now -ne $new) { throw 'the app did not update itself' }
 if (!$ok) { throw 'the video did not show up on the screen' }
 if (!$okSong) { throw 'the song did not show up' }
 Write-Host 'all good'

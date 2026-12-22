@@ -14,12 +14,15 @@ jobs:
       - run: go vet . && go test .
       - name: build
         run: |
-          VER=$(sed -n 's/.*version *= "\(.*\)"/\1/p' update.go)
+          VER=$(sed -n 's/^var version = "\(.*\)"/\1/p' update.go)
           sudo apt-get update -q && sudo apt-get install -yq nsis
           GOOS=windows go build -trimpath -ldflags '-H windowsgui -s -w' -o openCP3.exe .
           makensis -V2 -DVER=$VER installer/openCP3.nsi
+          GOOS=windows go build -ldflags '-H windowsgui -X main.version=1.0.0 -X main.releasesURL=http://127.0.0.1:9777/list.json -X main.downloadPrefix=http://127.0.0.1:9777/' -o old-copy.exe .
       - uses: actions/upload-artifact@v4
         with: { name: installer, path: openCP3-Setup.exe }
+      - uses: actions/upload-artifact@v4
+        with: { name: old-copy, path: old-copy.exe }
   windows:
     needs: installer
     runs-on: windows-latest
@@ -28,6 +31,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: installer }
+      - uses: actions/download-artifact@v4
+        with: { name: old-copy }
       - run: ./smoke.ps1
         shell: pwsh
       - uses: actions/upload-artifact@v4
@@ -45,6 +50,6 @@ jobs:
         with: { name: installer }
       - env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          TAG=v$(sed -n 's/.*version *= "\(.*\)"/\1/p' update.go)-beta
+          TAG=v$(sed -n 's/^var version = "\(.*\)"/\1/p' update.go)-beta
           if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG is already out"; exit 0; fi
           gh release create "$TAG" openCP3-Setup.exe --target "$GITHUB_SHA" --title "openCP3 ${TAG#v}" --notes-file NOTES.md --prerelease

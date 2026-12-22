@@ -32,7 +32,7 @@ func argusPath() string {
 func needsArgus() bool {
 	for _, l := range getCfg().Layouts {
 		for _, w := range l.Widgets {
-			if w.Type == "cputemp" || w.Type == "cpupower" || w.Type == "cpuclock" {
+			if t := w.Type + w.Text; strings.Contains(t, "cputemp") || strings.Contains(t, "cpupower") || strings.Contains(t, "cpuclock") {
 				return true
 			}
 		}

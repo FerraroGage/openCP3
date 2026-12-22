@@ -106,3 +106,7 @@ func init() { // lets tests point the updater at a stand-in for GitHub
 		releasesURL, downloadPrefix = u+"/list", u+"/dl/"
 	}
 }
+
+func installedFonts() map[string]string {
+	return map[string]string{"Anton": "/tmp/gf/Anton.ttf", "Figtree": "/tmp/gf/Figtree.ttf", "Archivo": "/tmp/gf/Archivo.ttf"}
+}

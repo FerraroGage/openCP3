@@ -33,7 +33,7 @@ var media struct {
 
 func usesMedia(l *Layout) bool {
 	for _, w := range l.Widgets {
-		if w.Type == "media" || w.Type == "art" {
+		if strings.Contains(w.Text, "{song}") || strings.Contains(w.Text, "{artist}") || w.Type == "media" || w.Type == "art" {
 			return true
 		}
 	}
@@ -159,11 +159,19 @@ func drawArt(dc *gg.Context, s Song, col color.NRGBA, x, y, W, H, radius float64
 
 func drawMedia(dc *gg.Context, l *Layout, w *Widget, s Song, col color.NRGBA, x, y, W, H float64) {
 	title, artist := cleanTitle(s.Title), s.Artist
+	if w.RawTitle {
+		title = s.Title
+	}
 	if title == "" {
 		title, artist = "Nothing playing", "Play a song to see it here"
 	}
+	title, artist = w.cased(title), w.cased(artist)
+	sub := alpha(col, 0.75)
+	if w.NameC != "" {
+		sub = hexc(w.NameC, sub)
+	}
 	th := H
-	if s.End > 0 {
+	if s.End > 0 && !w.NoBar {
 		bh := math.Round(math.Max(3, math.Min(6, H*0.06)))
 		th = H - bh*2.6
 		// moves in 2% steps, so the cooler isn't sent a new picture every second
@@ -175,18 +183,26 @@ func drawMedia(dc *gg.Context, l *Layout, w *Widget, s Song, col color.NRGBA, x,
 		dc.DrawRectangle(x, y+H-bh, W*f, bh)
 		dc.Fill()
 	}
+	if w.NoArtist {
+		lines := wrap(dc, l.Font, title, W, th*0.48, 2)
+		dc.SetColor(col)
+		for i, t := range lines {
+			fitText(dc, l.Font, t, t, x, y+float64(i)*th*0.5, W, th/float64(len(lines))*0.94, w.Align)
+		}
+		return
+	}
 	lines := wrap(dc, l.Font, title, W, th*0.34, 2)
 	dc.SetColor(col)
 	if len(lines) < 2 || H < 70 {
 		fitText(dc, l.Font, title, title, x, y, W, th*0.58, w.Align)
-		dc.SetColor(alpha(col, 0.75))
+		dc.SetColor(sub)
 		fitText(dc, l.Font, artist, artist, x, y+th*0.62, W, th*0.36, w.Align)
 		return
 	}
 	for i, t := range lines {
 		fitText(dc, l.Font, t, t, x, y+float64(i)*th*0.36, W, th*0.34, w.Align)
 	}
-	dc.SetColor(alpha(col, 0.75))
+	dc.SetColor(sub)
 	fitText(dc, l.Font, artist, artist, x, y+th*0.75, W, th*0.24, w.Align)
 }
 
@@ -226,18 +242,18 @@ var disc struct {
 	at    time.Time
 }
 
-func discAngle(playing bool) float64 {
+func discAngle(playing bool, speed float64) float64 {
 	disc.Lock()
 	defer disc.Unlock()
 	if d := time.Since(disc.at).Seconds(); playing && d < 2 {
-		disc.angle = math.Mod(disc.angle+d*0.6, 2*math.Pi)
+		disc.angle = math.Mod(disc.angle+d*0.6*speed, 2*math.Pi)
 	}
 	disc.at = time.Now()
 	return disc.angle
 }
 
 // drawDisc draws the cover as the label of a record with a needle, or as a whole disc.
-func drawDisc(dc *gg.Context, s Song, bg, col color.NRGBA, x, y, W, H float64, record bool) {
+func drawDisc(dc *gg.Context, w *Widget, s Song, bg, col color.NRGBA, x, y, W, H float64, record bool) {
 	n := math.Min(W, H)
 	x, y = x+(W-n)/2, y+(H-n)/2
 	r := n / 2
@@ -251,10 +267,12 @@ func drawDisc(dc *gg.Context, s Song, bg, col color.NRGBA, x, y, W, H float64, r
 		dc.DrawCircle(cx, cy, q)
 		dc.Fill()
 	}
-	black, line := color.NRGBA{16, 16, 17, 255}, color.NRGBA{52, 52, 55, 255}
+	black := color.NRGBA{16, 16, 17, 255}
+	vinyl := hexc(w.VinylC, black)
+	line := color.NRGBA{vinyl.R/2 + 44, vinyl.G/2 + 44, vinyl.B/2 + 46, 255}
 	label := r
 	if record {
-		circle(r, black)
+		circle(r, vinyl)
 		dc.SetColor(line)
 		dc.SetLineWidth(1)
 		for _, k := range []float64{0.92, 0.79, 0.66} {
@@ -262,8 +280,17 @@ func drawDisc(dc *gg.Context, s Song, bg, col color.NRGBA, x, y, W, H float64, r
 			dc.Stroke()
 		}
 		label = r * 0.56
+		if w.Center > 0 {
+			label = r * math.Min(w.Center, 0.92)
+		}
 	}
-	a := discAngle(s.Playing)
+	speed := w.Speed
+	if speed == 0 {
+		speed = 1
+	} else if speed < 0 {
+		speed = 0
+	}
+	a := discAngle(s.Playing, speed)
 	if s.Art != nil {
 		d := int(math.Ceil(label * 2))
 		m := image.NewRGBA(image.Rect(0, 0, d, d))
@@ -288,6 +315,9 @@ func drawDisc(dc *gg.Context, s Song, bg, col color.NRGBA, x, y, W, H float64, r
 		return
 	}
 	circle(r*0.035, color.NRGBA{235, 235, 235, 255})
+	if w.NoNeedle {
+		return
+	}
 	// the needle starts at the rim, moves in with the song, and rests off the record when paused
 	px, py := x+n*0.93, y+n*0.09
 	reach := r * 1.02
