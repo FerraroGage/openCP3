@@ -37,6 +37,7 @@ for ($y = 4; $y -lt 320; $y += 8) { for ($x = 4; $x -lt 240; $x += 8) {
 } }
 $p.Dispose(); $q.Dispose()
 # only reported: YouTube often refuses to play for GitHub's machines
+Get-Content "$env:LOCALAPPDATA\openCP3\log.txt" | Select-String "video yt"
 Write-Host "youtube: $($seen.Count) colors, brightness $([Math]::Round($sum / $n, 2)), $([Math]::Round(100 * $diff / $n))% of the picture changed in 6 seconds"
 # updating over a running copy
 Setup

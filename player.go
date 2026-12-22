@@ -24,14 +24,14 @@ var ytID = regexp.MustCompile(`^yt:[A-Za-z0-9_-]{11}$`)
 
 var player struct {
 	sync.Mutex
-	src      string
-	h        uintptr
-	started  time.Time
-	checked  time.Time
-	w, hgt   int // size of the page itself, without the window's title bar
-	last     *image.RGBA
-	lastSrc  string
-	lastGood time.Time
+	src     string
+	h       uintptr
+	started time.Time
+	checked time.Time
+	w, hgt  int // size of the page itself, without the window's title bar
+	last    *image.RGBA
+	lastSrc string
+	note    string // what YouTube says: "playing", "state 3" or "error 150"
 }
 
 // keepPlayer opens, keeps or closes the player so it only runs while a video layout is showing.
@@ -86,6 +86,22 @@ func videoFrame(src string, thumb bool) image.Image {
 	return nil
 }
 
+// videoProblem is a sentence for the editor, or "" when all is well.
+func videoProblem() string {
+	player.Lock()
+	defer player.Unlock()
+	code, bad := strings.CutPrefix(player.note, "error ")
+	switch {
+	case player.src == "" || !bad:
+		return ""
+	case code == "101" || code == "150":
+		return "The owner of this video doesn't let it play outside YouTube. Try another one."
+	case code == "100":
+		return "YouTube says this video is private or was removed."
+	}
+	return "YouTube wouldn't play this video (error " + code + "). Try another one."
+}
+
 func playerRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /player", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -98,10 +114,17 @@ func playerRoutes(m *http.ServeMux) {
 		js(w, map[string]string{"src": player.src})
 	})
 	m.HandleFunc("POST /api/player", func(w http.ResponseWriter, r *http.Request) {
-		var p struct{ W, H int }
-		if json.NewDecoder(io.LimitReader(r.Body, 200)).Decode(&p) == nil && p.W > 0 && p.W < 8000 && p.H > 0 && p.H < 8000 {
+		var p struct {
+			W, H int
+			Note string
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 300)).Decode(&p) == nil && p.W > 0 && p.W < 8000 && p.H > 0 && p.H < 8000 {
 			player.Lock()
 			player.w, player.hgt = p.W, p.H
+			if p.Note != player.note && len(p.Note) < 40 {
+				logf("video %s: %s", player.src, p.Note)
+				player.note = p.Note
+			}
 			player.Unlock()
 		}
 		js(w, true)

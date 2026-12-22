@@ -272,7 +272,7 @@ func handler() http.Handler {
 		liveMu.Unlock()
 		liveMu.RLock()
 		defer liveMu.RUnlock()
-		js(w, map[string]any{"online": online, "status": status, "sent": sentN, "ms": sendMs, "rgb": live, "sensors": getSnap().V, "images": imageList(), "fans": fanList(), "monitors": listMonitors()})
+		js(w, map[string]any{"video": videoProblem(), "online": online, "status": status, "sent": sentN, "ms": sendMs, "rgb": live, "sensors": getSnap().V, "images": imageList(), "fans": fanList(), "monitors": listMonitors()})
 	})
 	m.HandleFunc("GET /icon.png", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
