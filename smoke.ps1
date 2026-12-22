@@ -9,7 +9,8 @@ Setup
 $c = Up
 Write-Host "running, $($c.layouts.Count) layouts"
 $i = 0
-foreach ($t in Invoke-RestMethod "$u/api/templates") { $i++; Invoke-WebRequest "$u/api/preview" -Method Post -Headers $h -Body ($t | ConvertTo-Json -Depth 8) -OutFile "shots/t$i.png" }
+$all = Invoke-RestMethod "$u/api/templates"
+foreach ($t in $all) { $i++; Invoke-WebRequest "$u/api/preview" -Method Post -Headers $h -Body ($t | ConvertTo-Json -Depth 8) -OutFile "shots/t$i.png" }
 Invoke-RestMethod "$u/api/image?name=redblue.mp4" -Method Post -Headers $h -InFile testdata/redblue.mp4 | Out-Null
 function Show($video, $file, $wait) {
   $l = $c.layouts[0]; $l.bg = 'video'; $l.video = $video; $l.widgets = @(); $c.layouts = @($l); $c.active = 0
