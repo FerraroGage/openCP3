@@ -73,4 +73,4 @@ MIT. Library licenses are in `THIRD_PARTY.txt`.
 
 Not made by or connected to PCCooler or CPS.
 
-Pushing a tag like `v2.2.0-beta` makes GitHub build the installer, try it on Windows and publish the release. The version in `update.go` and the tag have to match.
+GitHub builds every push to main and tries the installer on Windows. When the version in `update.go` goes up and that passes, it publishes a new release with the text in `NOTES.md`.

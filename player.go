@@ -31,6 +31,7 @@ var player struct {
 	w, hgt  int // size of the page itself, without the window's title bar
 	last    *image.RGBA
 	lastSrc string
+	noteAt  time.Time
 	note    string // what YouTube says: "playing", "state 3" or "error 150"
 }
 
@@ -92,6 +93,8 @@ func videoProblem() string {
 	defer player.Unlock()
 	code, bad := strings.CutPrefix(player.note, "error ")
 	switch {
+	case ytID.MatchString(player.src) && player.note == "state -1" && time.Since(player.noteAt) > 20*time.Second:
+		return "YouTube hasn't started this video. Try another one, or use a video file."
 	case player.src == "" || !bad:
 		return ""
 	case code == "101" || code == "150":
@@ -123,7 +126,7 @@ func playerRoutes(m *http.ServeMux) {
 			player.w, player.hgt = p.W, p.H
 			if p.Note != player.note && len(p.Note) < 40 {
 				logf("video %s: %s", player.src, p.Note)
-				player.note = p.Note
+				player.note, player.noteAt = p.Note, time.Now()
 			}
 			player.Unlock()
 		}

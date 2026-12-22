@@ -2,7 +2,7 @@
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe,video{border:0;width:100%;height:100%;display:block;object-fit:contain}</style></head><body><script>
 let now='',note='',ask;
 // YouTube's player says how it is doing through messages
-addEventListener('message',e=>{if(!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin))return;let m;try{m=JSON.parse(e.data)}catch{return}if(m.event=='onError')note='error '+(m.info?.errorCode??m.info);else{const s=m.info?.playerState??(m.event=='onStateChange'?m.info:undefined);if(s===1){note='playing';clearInterval(ask)};else if(s!==undefined&&!note.startsWith('error'))note='state '+s}});
+addEventListener('message',e=>{if(!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin))return;let m;try{m=JSON.parse(e.data)}catch{return}if(m.event=='onError')note='error '+(m.info?.errorCode??m.info);else{const s=m.info?.playerState??(m.event=='onStateChange'?m.info:undefined);if(s===1){note='playing';clearInterval(ask)}else if(s!==undefined&&!note.startsWith('error'))note='state '+s}});
 const size=()=>fetch('/api/player',{method:'POST',headers:{'X-Cooler-Screen':'1'},body:JSON.stringify({W:Math.round(innerWidth*devicePixelRatio),H:Math.round(innerHeight*devicePixelRatio),Note:note})});
 // keep the page 16:9 so videos have no bars of their own
 const shape=()=>{const want=Math.round(innerWidth*9/16);if(Math.abs(innerHeight-want)>2)resizeBy(0,want-innerHeight)};
