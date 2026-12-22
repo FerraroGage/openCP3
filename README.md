@@ -43,7 +43,7 @@ Not tested yet:
 
 Settings are saved in `%LOCALAPPDATA%\openCP3`. No accounts and no tracking. It goes online for two things: checking this repo for updates, and playing YouTube if you use a video link. The editor is a local page on `127.0.0.1:17630`.
 
-There are two looks for the editor, Daylight and Studio. Switch in Settings.
+The editor has two arrangements (menus on top, or Studio) and six color themes, three light and three dark. It can follow Windows. All of it is in Settings.
 
 ![Studio look](docs/studio.png)
 

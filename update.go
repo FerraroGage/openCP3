@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	version   = "2.6.1"
+	version   = "2.7.0"
 	repo      = "FerraroGage/openCP3"
 	setupName = "openCP3-Setup.exe"
 )
