@@ -46,6 +46,7 @@ $page = 'file:///' + ((Resolve-Path testdata/song.html).Path -replace '\\', '/')
 Start-Process msedge "--user-data-dir=$env:TEMP\song --no-first-run --autoplay-policy=no-user-gesture-required --app=$page"
 for ($i = 0; $i -lt 25; $i++) { Start-Sleep 1; $s = Invoke-RestMethod "$u/api/status"; if ($s.song.cover) { break } }
 Write-Host "song: $($s.song | ConvertTo-Json -Compress), picture $([Math]::Round($s.kb)) KB"
+Start-Sleep 2
 Invoke-WebRequest "$u/frame.png" -OutFile shots/song.png
 $b = [Drawing.Bitmap]::new((Resolve-Path shots/song.png).Path); $m = $b.GetPixel(120, 100); $b.Dispose()
 Write-Host "cover color $m"
