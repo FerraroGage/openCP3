@@ -1,6 +1,7 @@
-- SignalRGB: any widget can take its colors from your lighting
-- new Shape widget: outline, corners, ring, hexagon, diamond, triangle or line, whole or split into separate lights
-- one button in Settings installs the SignalRGB add-on
-- two new templates: RGB frame and RGB hexagon
+- new look for the editor, with menus for CPU, GPU, memory, network, music and shapes
+- CPU temperature, power and speed (from Argus, see the README), GPU power, speed and fan, memory in GB
+- change what a widget shows without losing its size and style
+- custom names, a font per widget, exact position and size
+- new templates: List, Tiles, Flip clock
 
 Still a beta, only used on one PC with one DC360 Pro. The installer isn't signed, so Windows might warn you.

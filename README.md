@@ -21,7 +21,9 @@ The installer isn't signed, so Windows might warn you about it or block it. You 
 - CPU load, GPU load and temp, RAM, VRAM, disk, network, top apps, clock, date, text, and what is playing, with the album cover flat, on a turning record, or on a CD (Spotify, browsers and most players)
 - numbers, bars, blocks, filled blocks, rings or graphs
 - pictures, GIFs, a YouTube link, a video file or a live window as the background. Drag it around and scroll to zoom
-- 18 templates to start from, in any of 8 color sets
+- 21 templates to start from, in any of 8 color sets
+- CPU, GPU, memory, network, clock, music, text and shapes, sorted into menus. Swap what a widget shows and it keeps its size and style
+- rename a widget, give it its own font and color, or type an exact position
 - drag widgets, pictures and video links straight onto the screen
 - switch layouts when a game or app is running
 - slideshow, and dimming at night
@@ -61,6 +63,13 @@ In openCP3 open Settings and click Install the add-on, then restart SignalRGB an
 You don't need SignalRGB's fan or pump control for this, and it's safer to leave the pump to your BIOS.
 
 Other programs can send colors too: UDP to `127.0.0.1:17631`, the bytes `CS2`, width, height, then red, green, blue for each light, row by row.
+
+## CPU temperature
+
+Windows only gives CPU temperature to programs with a driver, and this app doesn't install one. It reads it from a program you already run:
+
+- [Argus](https://github.com/Ray-lea/Argus): open its Settings, AI access, and turn on Allow AI clients. Reading only, on this PC only. This gives CPU power and speed too.
+- LibreHardwareMonitor, with its web server on.
 
 ## White flashes
 

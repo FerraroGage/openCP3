@@ -190,11 +190,14 @@ func readSystem(v map[string]float64) {
 
 	ms := struct {
 		Len, Load uint32
-		_         [7]uint64
+		Total, Avail uint64
+		_            [5]uint64
 	}{}
 	ms.Len = uint32(unsafe.Sizeof(ms))
 	if r, _, _ := k32.NewProc("GlobalMemoryStatusEx").Call(uintptr(unsafe.Pointer(&ms))); r != 0 {
 		v["ram"] = float64(ms.Load)
+		v["ramtotal"] = float64(ms.Total) / (1 << 30)
+		v["ramgb"] = float64(ms.Total-ms.Avail) / (1 << 30)
 	}
 	var free, total, tf uint64
 	if r, _, _ := k32.NewProc("GetDiskFreeSpaceExW").Call(up(u16(`C:\`)), uintptr(unsafe.Pointer(&free)), uintptr(unsafe.Pointer(&total)), uintptr(unsafe.Pointer(&tf))); r != 0 && total > 0 {
@@ -271,6 +274,17 @@ func readNvidia(v map[string]float64) {
 	var m [3]uint64
 	if r, _, _ := nvDLL.NewProc("nvmlDeviceGetMemoryInfo").Call(nvDev, uintptr(unsafe.Pointer(&m))); r == 0 && m[0] > 0 {
 		v["vram"] = 100 * float64(m[2]) / float64(m[0])
+		v["vramtotal"], v["vramgb"] = float64(m[0])/(1<<30), float64(m[2])/(1<<30)
+	}
+	var x uint32
+	if r, _, _ := nvDLL.NewProc("nvmlDeviceGetPowerUsage").Call(nvDev, uintptr(unsafe.Pointer(&x))); r == 0 {
+		v["gpupower"] = float64(x) / 1000
+	}
+	if r, _, _ := nvDLL.NewProc("nvmlDeviceGetClockInfo").Call(nvDev, 0, uintptr(unsafe.Pointer(&x))); r == 0 {
+		v["gpuclock"] = float64(x)
+	}
+	if r, _, _ := nvDLL.NewProc("nvmlDeviceGetFanSpeed").Call(nvDev, uintptr(unsafe.Pointer(&x))); r == 0 {
+		v["gpufan"] = float64(x)
 	}
 }
 
@@ -583,6 +597,9 @@ func parkPlayer(h uintptr) {
 }
 
 func stopPlayer(h uintptr) { u32.NewProc("PostMessageW").Call(h, 0x10, 0, 0) }
+
+// quiet keeps a helper program from flashing a console window.
+func quiet(c *exec.Cmd) { c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true} }
 
 func runInstaller(p string) error {
 	cmd := exec.Command(p, "/S")

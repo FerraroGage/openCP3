@@ -181,7 +181,11 @@ func (p *picture) now() *image.RGBA {
 	return p.frames[0]
 }
 
-var metricName = map[string]string{"cpu": "CPU", "cputemp": "CPU", "gpu": "GPU", "gputemp": "GPU", "ram": "RAM", "vram": "VRAM", "disk": "DISK C", "down": "DOWN", "up": "UP", "pump": "PUMP", "fan": "FAN"}
+var metricName = map[string]string{"cpu": "CPU", "cputemp": "CPU", "cpupower": "CPU", "cpuclock": "CPU", "gpu": "GPU", "gputemp": "GPU", "gpupower": "GPU", "gpuclock": "GPU", "gpufan": "GPU FAN",
+	"ram": "RAM", "ramgb": "RAM", "vram": "VRAM", "vramgb": "VRAM", "disk": "DISK C", "down": "DOWN", "up": "UP", "pump": "PUMP", "fan": "FAN"}
+
+// the widest text each unit needs, so numbers keep their size as they change
+var probes = map[string]string{"MB/s": "88.8 MB/s", "KB/s": "88.8 KB/s", "GHz": "8.88 GHz", "MHz": "8888 MHz", "GB": "88.8 GB", "W": "888 W"}
 
 // what a widget reads: pumps and fans can point at one chosen sensor
 func (w *Widget) source() string {
@@ -205,6 +209,21 @@ func metric(c *Config, s *Snapshot, t string) (val, unit string, frac float64) {
 		return fmt.Sprintf("%.0f", v), "RPM", v / 3500
 	}
 	switch t {
+	case "cpupower", "gpupower":
+		most := 150.0
+		if t == "gpupower" {
+			most = 350
+		}
+		return fmt.Sprintf("%.0f", v), "W", v / most
+	case "cpuclock":
+		return fmt.Sprintf("%.2f", v/1000), "GHz", v / 5000
+	case "gpuclock":
+		return fmt.Sprintf("%.0f", v), "MHz", v / 2800
+	case "ramgb", "vramgb":
+		if all := s.V[strings.TrimSuffix(t, "gb")+"total"]; all > 0 {
+			frac = v / all
+		}
+		return fmt.Sprintf("%.1f", v), "GB", frac
 	case "cputemp", "gputemp":
 		frac = v / 100
 		if c.Fahrenheit {
@@ -372,6 +391,11 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 }
 
 func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, accent color.NRGBA) {
+	if w.Font != "" {
+		own := *l
+		own.Font = w.Font
+		l = &own
+	}
 	col := hexc(w.Color, accent)
 	if w.Color == "@2" {
 		col = hexc(l.Accent2, accent)
@@ -479,10 +503,12 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 	val, unit, frac := metric(c, s, w.source())
 	frac = math.Max(0, math.Min(1, frac))
 	name := metricName[w.Type]
+	if w.Text != "" {
+		name = w.Text
+	}
 	probe := "100" + unit
-	if unit == "MB/s" || unit == "KB/s" {
-		probe = "88.8 " + unit
-		unit = " " + unit
+	if p, ok := probes[unit]; ok {
+		probe, unit = p, " "+unit
 	}
 	if w.Type == "pump" || w.Type == "fan" {
 		probe, unit = "8888", ""
@@ -498,6 +524,9 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 	case "level":
 		if w.Type == "gputemp" || w.Type == "cputemp" {
 			name = map[string]string{"gputemp": "GPU TEMP", "cputemp": "CPU TEMP"}[w.Type]
+		}
+		if w.Text != "" {
+			name = w.Text
 		}
 		// one solid block that fills up; the text flips color where the fill passes behind it
 		bgc := hexc(l.C1, color.NRGBA{0, 0, 0, 255})
@@ -597,7 +626,7 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 			sx := px
 			pts := make([][2]float64, len(h))
 			for i, v := range h {
-				_, _, fr := metric(&cc, &Snapshot{V: map[string]float64{w.source(): v}}, w.source())
+				_, _, fr := metric(&cc, &Snapshot{V: map[string]float64{w.source(): v, "ramtotal": s.V["ramtotal"], "vramtotal": s.V["vramtotal"]}}, w.source())
 				pts[i] = [2]float64{px, gy + gh - 1.5 - (gh-3)*math.Max(0, math.Min(1, fr))}
 				px += step
 			}

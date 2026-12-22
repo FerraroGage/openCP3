@@ -44,6 +44,7 @@ func statLoop() {
 			}
 		}
 		lhmMu.Unlock()
+		argusAdd(v)
 		statMu.RLock()
 		old, wp := snap, wantProcs
 		statMu.RUnlock()

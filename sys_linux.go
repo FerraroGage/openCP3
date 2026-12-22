@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"os/exec"
 	"time"
 )
 
@@ -24,6 +25,8 @@ func readSystem(v map[string]float64) {
 		v[k] = 45 + 30*math.Sin(t/5+float64(i)*1.4)
 	}
 	v["down"], v["up"], v["gputemp"] = 4e6*(1+math.Sin(t/3)), 2e5, 61
+	v["ramtotal"], v["ramgb"], v["vramtotal"], v["vramgb"] = 32, 14.2, 10, 3.4
+	v["gpupower"], v["gpuclock"], v["gpufan"] = 182, 1905, 46
 	if os.Getenv("NOTEMP") == "" {
 		v["cputemp"] = 54
 	}
@@ -90,3 +93,5 @@ func grab(uintptr) image.Image {
 }
 
 func documentsDir() string { return "/tmp/openCP3/docs" }
+
+func quiet(*exec.Cmd) {}
