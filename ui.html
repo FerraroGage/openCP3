@@ -2,7 +2,7 @@
 <style>
 :root{--lit:#ffc400;--bg:#1f2123;--side:#2a2c2f;--field:#1a1c1e;--line:#474a4e;--ink:#f3f3f1;--mute:#b4b7ba;--bad:#ffab9b;color-scheme:dark}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font:15px/1.4 Bahnschrift,"DIN Alternate","Segoe UI",sans-serif;display:grid;grid-template:auto 1fr/236px minmax(430px,1fr) 330px;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 Bahnschrift,"DIN Alternate","Segoe UI",sans-serif;display:grid;grid-template:auto minmax(0,1fr)/clamp(148px,22vw,236px) minmax(0,1fr) clamp(236px,31vw,330px);overflow:hidden}
 header{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:11px 18px;border-bottom:1px solid var(--line)}
 header img{width:26px;height:26px}h1{font-size:19px;font-weight:600;margin:0}h2{font-size:16px;font-weight:600;margin:0 0 9px}
 #stat{color:var(--mute);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#stat.bad{color:var(--bad)}
@@ -42,7 +42,10 @@ dialog header{padding:14px 18px;flex-wrap:wrap}dialog h2{margin:0;flex:1;font-si
 #lcd.pan{cursor:grab}#lcd.pan .w{pointer-events:none;opacity:0}#lcd.pan:active{cursor:grabbing}#bgmove[aria-pressed=true]{background:var(--ink);color:#15181d}
 #add button{cursor:grab}.up{background:var(--ink);color:#15181d;font-weight:600}
 .rule{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin:6px 0}
-@media(max-height:830px){#lcd{--z:1.35}}@media(max-height:700px){#lcd{--z:1.1}}
+aside{min-width:0;min-height:0}.pal button{min-width:0}#panel,label>*{min-width:0}label.c{overflow-wrap:anywhere}#layouts{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
+@media(max-width:1000px){#left{padding:12px}#panel{padding:14px 12px}label{grid-template-columns:82px 1fr}#tools{padding:8px;gap:4px}#tools button{padding:4px 8px;font-size:14px}#add{padding:8px 8px 10px;gap:4px}#add button{padding:3px 8px;font-size:14px}#tabs button{font-size:14px}}
+@media(max-width:700px){body{grid-template:auto minmax(0,1fr) minmax(0,.7fr)/132px minmax(0,1fr)}#right{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}#stat{font-size:13px}}
+@media(max-height:640px){#pump{padding:10px}#tools,#add{padding-block:5px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <header><img src="/icon.png" alt=""><h1>openCP3</h1><span id="stat" role="status">Connecting</span><button id="upd" class="up" hidden>Update</button><button id="pause">Pause</button></header>
@@ -163,6 +166,8 @@ lcd.onpointerdown=e=>{if(moving){e.preventDefault();lcd.setPointerCapture(e.poin
 $('#bgmove').onclick=()=>panMode(!moving);
 async function poll(){if(document.hidden)return;try{const o=S;S=await api('/api/status');drawAdd();if(!(stat.hold>Date.now()))stat(S.video||(S.online?'Connected':S.status),S.video||!S.online);if(tab=='Design'&&((L().bg=='rgb'&&o.rgb!=S.rgb)||(o.fans||[]).length!=(S.fans||[]).length||(L().bg=='monitor'&&(o.monitors||[]).length!=(S.monitors||[]).length)))drawRight()}catch{stat('openCP3 is not running. Open it from the Start menu.',1)}}
 (function frame(){if(document.hidden)return setTimeout(frame,1000);const n=new Image();n.onload=()=>{$('#img').src=n.src;setTimeout(frame,180)};n.onerror=()=>setTimeout(frame,1500);n.src='/frame.png?'+Date.now()})();
-addEventListener('resize',()=>C&&drawBoxes());
+// the preview takes whatever room the window leaves it
+function fitLcd(){const m=$('main'),pad=$('#pump').offsetWidth-lcd.clientWidth,h=m.clientHeight-$('#tools').offsetHeight-$('#add').offsetHeight-pad-12,z=Math.max(.5,Math.min(1.9,h/320,(m.clientWidth-pad-20)/240));if(Math.abs(z-(fitLcd.z||0))<.004)return;fitLcd.z=z;lcd.style.setProperty('--z',z.toFixed(3));if(C)drawBoxes()}
+const ro=new ResizeObserver(()=>fitLcd());for(const q of ['main','#tools','#add'])ro.observe($(q));
 api('/api/config').then(async c=>{C=c;await poll();drawTabs();all();snap();if(L().bg=='window')loadWins();setInterval(poll,1000);loadUpd();setInterval(loadUpd,600000)});
 </script></body></html>
