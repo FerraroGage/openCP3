@@ -23,6 +23,9 @@ type Widget struct {
 	Label  bool    `json:"label"`
 	Alpha  float64 `json:"alpha"`  // box
 	Radius float64 `json:"radius"` // box
+	RGB    bool    `json:"rgb"`    // colors come from SignalRGB
+	Lights int     `json:"lights"` // shape: split into this many lights, 0 = one line
+	Thick  float64 `json:"thick"`  // shape: line width
 	Sensor string  `json:"sensor"` // pump and fan: which motherboard reading, "" = automatic
 }
 

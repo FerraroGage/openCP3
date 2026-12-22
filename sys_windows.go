@@ -598,6 +598,13 @@ func runSetup(script []byte) bool {
 	return r > 32
 }
 
+func documentsDir() string {
+	if d := regString(syscall.HKEY_CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders`, "Personal"); d != "" {
+		return d
+	}
+	return filepath.Join(os.Getenv("USERPROFILE"), "Documents")
+}
+
 func shell(file, args string) bool {
 	r, _, _ := sh32.NewProc("ShellExecuteW").Call(0, up(u16("open")), up(u16(file)), up(u16(args)), 0, 1)
 	return r > 32

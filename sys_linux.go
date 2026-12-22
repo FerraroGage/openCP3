@@ -88,3 +88,5 @@ func grab(uintptr) image.Image {
 	}
 	return im
 }
+
+func documentsDir() string { return "/tmp/openCP3/docs" }

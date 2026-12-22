@@ -52,6 +52,18 @@ $b = [Drawing.Bitmap]::new((Resolve-Path shots/song.png).Path); $m = $b.GetPixel
 Write-Host "cover color $m"
 $okSong = $s.song.title -like 'Low Desert*' -and $s.song.artist -eq 'The Night Shift' -and $m.R -gt 180 -and $m.B -lt 90
 Get-Content "$env:LOCALAPPDATA\openCP3\log.txt" | Select-String 'now playing'
+# SignalRGB: the add-on goes where SignalRGB looks, and colors sent to the app light up a shape
+Invoke-RestMethod "$u/api/signalrgb" -Method Post -Headers $h | ForEach-Object { Write-Host "add-on in $_" }
+if (!(Test-Path "$([Environment]::GetFolderPath('MyDocuments'))\WhirlwindFX\Plugins\openCP3.js")) { throw 'the add-on was not installed' }
+$c.layouts = @($all | Where-Object name -eq 'RGB frame'); $c.active = 0
+Invoke-RestMethod "$u/api/config" -Method Post -Headers $h -Body ($c | ConvertTo-Json -Depth 8) | Out-Null
+$udp = [Net.Sockets.UdpClient]::new(); $pkt = [byte[]](0x43, 0x53, 0x32, 2, 1, 255, 0, 0, 0, 0, 255)
+for ($i = 0; $i -lt 8; $i++) { $udp.Send($pkt, $pkt.Length, '127.0.0.1', 17631) | Out-Null; Start-Sleep -Milliseconds 400 }
+Invoke-WebRequest "$u/frame.png" -OutFile shots/rgb.png
+$b = [Drawing.Bitmap]::new((Resolve-Path shots/rgb.png).Path); $rl = 0; $bl = 0
+for ($y = 0; $y -lt 320; $y++) { if ($b.GetPixel(5, $y).R -gt 200) { $rl++ }; if ($b.GetPixel(234, $y).B -gt 200) { $bl++ } }
+$b.Dispose(); Write-Host "lights: red $rl, blue $bl"
+if ($rl -lt 150 -or $bl -lt 150) { throw 'SignalRGB colors did not reach the screen' }
 # updating over a running copy
 Setup
 Start-Sleep 3

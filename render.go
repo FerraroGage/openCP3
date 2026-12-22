@@ -64,19 +64,6 @@ func hexc(s string, def color.NRGBA) color.NRGBA {
 }
 func alpha(c color.NRGBA, a float64) color.NRGBA { c.A = uint8(a * 255); return c }
 
-// ---- colours arriving from SignalRGB: a 6x8 grid of RGB triplets
-var (
-	rgbMu   sync.Mutex
-	rgbGrid []byte
-	rgbAt   time.Time
-)
-
-func rgbNow() ([]byte, bool) {
-	rgbMu.Lock()
-	defer rgbMu.Unlock()
-	return rgbGrid, len(rgbGrid) == 144 && time.Since(rgbAt) < 5*time.Second
-}
-
 // ---- image / gif background cache
 type picture struct {
 	key    string
@@ -281,11 +268,8 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 	switch l.Bg {
 	case "rgb":
 		if live {
-			r, g, b := 0, 0, 0
-			for i := 0; i < 144; i += 3 {
-				r, g, b = r+int(grid[i]), g+int(grid[i+1]), b+int(grid[i+2])
-			}
-			draw.Draw(img, img.Rect, image.NewUniform(color.RGBA{uint8(r / 48), uint8(g / 48), uint8(b / 48), 255}), image.Point{}, draw.Src)
+			r, g, b := grid.mean()
+			draw.Draw(img, img.Rect, image.NewUniform(color.RGBA{uint8(r), uint8(g), uint8(b), 255}), image.Point{}, draw.Src)
 		}
 	case "album":
 		if m := nowPlaying(); m.Art != nil {
@@ -347,17 +331,24 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 	}
 	accent := hexc(l.Accent, color.NRGBA{255, 255, 255, 255})
 	if l.Follow && live {
-		var r, g, b int
-		for i := 0; i < 144; i += 3 {
-			r, g, b = r+int(grid[i]), g+int(grid[i+1]), b+int(grid[i+2])
-		}
+		r, g, b := grid.mean()
 		// keep it readable: lift to full value
 		if m := max(r, g, b); m > 0 {
 			accent = color.NRGBA{uint8(r * 255 / m), uint8(g * 255 / m), uint8(b * 255 / m), 255}
 		}
 	}
 	for i := range l.Widgets {
-		drawWidget(dc, c, l, &l.Widgets[i], &s, accent)
+		w := &l.Widgets[i]
+		switch {
+		case w.Type == "shape" && w.RGB && live:
+			drawShape(dc, w, nil, &grid)
+		case w.RGB && live && w.Type != "art":
+			plain := *w
+			plain.Color = "#ffffff"
+			passthrough(img, grid, func(d *gg.Context) { drawWidget(d, c, l, &plain, &s, accent) })
+		default:
+			drawWidget(dc, c, l, w, &s, accent)
+		}
 	}
 	textShadow = false
 	if t, ok := s.V["gputemp"]; ok && c.GpuWarn > 0 && t >= float64(c.GpuWarn) && !thumb {
@@ -388,6 +379,9 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 	x, y, W, H := w.X, w.Y, math.Max(w.W, 8), math.Max(w.H, 8)
 	dc.SetColor(col)
 	switch w.Type {
+	case "shape":
+		drawShape(dc, w, col, nil)
+		return
 	case "box":
 		a := w.Alpha
 		if a == 0 {

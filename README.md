@@ -21,7 +21,7 @@ The installer isn't signed, so Windows might warn you about it or block it. You 
 - CPU load, GPU load and temp, RAM, VRAM, disk, network, top apps, clock, date, text, and what is playing, with the album cover flat, on a turning record, or on a CD (Spotify, browsers and most players)
 - numbers, bars, blocks, filled blocks, rings or graphs
 - pictures, GIFs, a YouTube link, a video file or a live window as the background. Drag it around and scroll to zoom
-- 16 templates to start from, in any of 8 color sets
+- 18 templates to start from, in any of 8 color sets
 - drag widgets, pictures and video links straight onto the screen
 - switch layouts when a game or app is running
 - slideshow, and dimming at night
@@ -37,7 +37,7 @@ CPU temp, pump speed and fan speed need a driver to read, and this doesn't insta
 Not tested yet:
 
 - "Extra screen" installs [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) so you can drag windows onto the cooler
-- the SignalRGB plugin in `extras`
+- the SignalRGB add-on inside SignalRGB itself (the app's side of it is tested)
 
 Settings are saved in `%LOCALAPPDATA%\openCP3`. No accounts and no tracking. It goes online for two things: checking this repo for updates, and playing YouTube if you use a video link. The editor is a local page on `127.0.0.1:17630`.
 
@@ -48,6 +48,19 @@ It checks the releases here once a day and installs a new one when the editor is
 ## Video backgrounds
 
 A video plays muted in a hidden Edge window using YouTube's normal embed player, and the app copies the picture from there. Nothing is downloaded. Some videos don't allow embedding and won't play. The screen's cable is slow, so expect a few frames a second.
+
+## SignalRGB
+
+![RGB hexagon](docs/rgb.png)
+
+In openCP3 open Settings and click Install the add-on, then restart SignalRGB and add "openCP3 cooler screen" to your layout. After that:
+
+- turn on Colors from SignalRGB for any widget, and your effect shows through it
+- add a Shape (outline, corners, ring, hexagon, diamond, triangle or line) and split it into separate lights if you want. Each light takes the color at its own spot
+
+You don't need SignalRGB's fan or pump control for this, and it's safer to leave the pump to your BIOS.
+
+Other programs can send colors too: UDP to `127.0.0.1:17631`, the bytes `CS2`, width, height, then red, green, blue for each light, row by row.
 
 ## White flashes
 

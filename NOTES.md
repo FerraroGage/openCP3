@@ -1,9 +1,6 @@
-- the editor fits small windows now, nothing gets cut off
-
-From 2.4.0:
-
-- new music layouts: a centered cover, a record player with a needle that follows the song, and a spinning CD
-- when the cooler stops answering, the app slows down and says what to do
-- the album cover widget has a style setting to switch between them
+- SignalRGB: any widget can take its colors from your lighting
+- new Shape widget: outline, corners, ring, hexagon, diamond, triangle or line, whole or split into separate lights
+- one button in Settings installs the SignalRGB add-on
+- two new templates: RGB frame and RGB hexagon
 
 Still a beta, only used on one PC with one DC360 Pro. The installer isn't signed, so Windows might warn you.

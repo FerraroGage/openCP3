@@ -153,7 +153,8 @@ func renderLoop() {
 		keepPlayer(want)
 		moving := lay.Bg == "video" || lay.Bg == "window" || lay.Bg == "monitor" || strings.HasSuffix(strings.ToLower(lay.Image), ".gif")
 		spin := spinning(lay)
-		moving = moving || spin
+		lit := usesRGB(lay)
+		moving = moving || spin || lit
 		limit := []int{34, 20, 70}[max(0, min(c.Detail, 2))] << 10
 		if moving {
 			limit = limit * 6 / 10
@@ -161,6 +162,9 @@ func renderLoop() {
 		data := encodeSmall(render(&c), c.Rotate, limit)
 		useMedia(&c.Layouts[c.Active])
 		gap := time.Second / time.Duration(c.FPS)
+		if lit {
+			gap = max(gap, 200*time.Millisecond)
+		}
 		if spin {
 			gap = max(gap, 250*time.Millisecond)
 		}
@@ -231,27 +235,6 @@ func renderLoop() {
 }
 
 // Packets from the SignalRGB add-on: "CS1" + 48 RGB triplets.
-func rgbListen() {
-	pc, err := net.ListenPacket("udp", "127.0.0.1:17631")
-	if err != nil {
-		logf("SignalRGB listener: %v", err)
-		return
-	}
-	b := make([]byte, 2048)
-	for {
-		n, _, err := pc.ReadFrom(b)
-		if err != nil {
-			time.Sleep(time.Second)
-			continue
-		}
-		if n == 147 && string(b[:3]) == "CS1" {
-			rgbMu.Lock()
-			rgbGrid, rgbAt = append([]byte{}, b[3:n]...), time.Now()
-			rgbMu.Unlock()
-		}
-	}
-}
-
 func js(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)
@@ -298,7 +281,7 @@ func handler() http.Handler {
 		liveMu.Unlock()
 		liveMu.RLock()
 		defer liveMu.RUnlock()
-		js(w, map[string]any{"video": videoProblem(), "song": songInfo(), "kb": float64(len(preview)) / 1024, "online": online, "status": status, "sent": sentN, "ms": sendMs, "rgb": live, "sensors": getSnap().V, "images": imageList(), "fans": fanList(), "monitors": listMonitors()})
+		js(w, map[string]any{"video": videoProblem(), "song": songInfo(), "kb": float64(len(preview)) / 1024, "online": online, "status": status, "sent": sentN, "ms": sendMs, "rgb": live, "addon": addonState(), "sensors": getSnap().V, "images": imageList(), "fans": fanList(), "monitors": listMonitors()})
 	})
 	m.HandleFunc("GET /icon.png", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
@@ -365,6 +348,7 @@ func handler() http.Handler {
 		}
 		js(w, true)
 	})
+	m.HandleFunc("POST /api/signalrgb", installAddon)
 	m.HandleFunc("POST /api/setup", func(w http.ResponseWriter, r *http.Request) {
 		s := map[string][]byte{"display": displayPS}[r.URL.Query().Get("what")]
 		if s == nil || !runSetup(s) {
