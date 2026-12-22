@@ -74,6 +74,9 @@ $sum = (Get-FileHash openCP3-Setup.exe).Hash.ToLower()
 New-Item -ItemType Directory -Force web | Out-Null; Copy-Item openCP3-Setup.exe web
 "[{`"tag_name`":`"v$new-beta`",`"body`":`"- test`",`"assets`":[{`"name`":`"openCP3-Setup.exe`",`"browser_download_url`":`"http://127.0.0.1:9777/openCP3-Setup.exe`",`"digest`":`"sha256:$sum`"}]}]" | Set-Content web/list.json
 Start-Process python '-m http.server 9777 --bind 127.0.0.1 --directory web' -WindowStyle Hidden
+$ready = $false
+for ($i = 0; $i -lt 60 -and !$ready; $i++) { try { Invoke-WebRequest http://127.0.0.1:9777/list.json -TimeoutSec 2 | Out-Null; $ready = $true } catch { Start-Sleep 1 } }
+if (!$ready) { throw 'the stand-in for GitHub did not start' }
 Start-Process "$dir\openCP3.exe" '--autostart'
 Up | Out-Null
 $was = (Invoke-RestMethod "$u/api/update").current
