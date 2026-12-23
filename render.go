@@ -358,12 +358,18 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 	}
 	img := image.NewRGBA(image.Rect(0, 0, LW, LH))
 	c1 := hexc(l.C1, color.NRGBA{0, 0, 0, 255})
-	draw.Draw(img, img.Rect, image.NewUniform(c1), image.Point{}, draw.Src)
+	if !c.overlay {
+		draw.Draw(img, img.Rect, image.NewUniform(c1), image.Point{}, draw.Src)
+	}
 	dc := gg.NewContextForRGBA(img)
 	var base color.Color = c1
 	textShadow = l.Shadow
 	grid, live := rgbNow()
-	switch l.Bg {
+	bg := l.Bg
+	if c.overlay {
+		bg = ""
+	}
+	switch bg {
 	case "rgb":
 		if live {
 			r, g, b := grid.mean()
@@ -431,15 +437,17 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 			fitText2(dc, "No extra screen yet")
 		}
 	}
-	if !thumb && c.Detail != 2 && (l.Bg == "video" || l.Bg == "window" || l.Bg == "monitor" || l.Bg == "image" && strings.HasSuffix(strings.ToLower(l.Image), ".gif")) {
+	if !c.overlay && !thumb && c.Detail != 2 && (l.Bg == "video" || l.Bg == "window" || l.Bg == "monitor" || l.Bg == "image" && strings.HasSuffix(strings.ToLower(l.Image), ".gif")) {
 		wide := 1
 		if c.Detail == 1 {
 			wide = 2
 		}
 		soften(img, wide, 2)
 	}
-	blur(img, int(l.Blur))
-	if l.Gray {
+	if !c.overlay {
+		blur(img, int(l.Blur))
+	}
+	if l.Gray && !c.overlay {
 		gray(img)
 	}
 	if l.Dim > 0 {
@@ -481,7 +489,9 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 		msg := "GPU hot: " + v + u
 		fitText(dc, "Segoe UI", msg, msg, 10, LH-37, LW-20, 30, "center")
 	}
-	if c.Brightness < 1 {
+	if c.Brightness < 1 && c.overlay {
+		draw.Draw(img, img.Rect, image.NewUniform(color.NRGBA{A: uint8(255 * (1 - c.Brightness))}), image.Point{}, draw.Over)
+	} else if c.Brightness < 1 {
 		for i := range img.Pix {
 			if i%4 != 3 {
 				img.Pix[i] = uint8(float64(img.Pix[i]) * c.Brightness)

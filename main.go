@@ -134,6 +134,7 @@ func renderLoop() {
 	var data, lastPix []byte
 	lastLimit, lastTurn, sinceStall := 0, false, 0
 	flux, step, settled := 0.0, 5, true
+	lastOver := false
 	var careful time.Time
 	var slow time.Duration // extra rest between pictures, grows when the cooler stops answering
 	drop := func() {
@@ -159,12 +160,20 @@ func renderLoop() {
 		statMu.Unlock()
 		lay := &c.Layouts[c.Active]
 		want := ""
-		if lay.Bg == "video" && !c.Paused {
+		play := wantClip(&c, lay)
+		if c.Paused {
+			play = ""
+		}
+		liveMu.RLock()
+		watched := time.Since(editorAt) < 4*time.Second
+		liveMu.RUnlock()
+		if lay.Bg == "video" && !c.Paused && (play == "" || watched) { // while the cooler plays it, only the editor needs it here
 			want = lay.Video
 		}
 		keepPlayer(want)
 		spin := spinning(lay)
 		lit := usesRGB(lay)
+		c.overlay = play != "" && dev != nil && dev.clip == play
 		img := render(&c)
 		diff := changed(img.Pix, lastPix)
 		flux = flux*0.8 + diff*0.2         // how much has been changing lately
@@ -177,8 +186,13 @@ func renderLoop() {
 			limit = min(limit, 36<<10)
 		}
 		// most pictures are the same as the last one: don't pack those again
+		if c.overlay != lastOver {
+			data, lastOver = nil, c.overlay
+		}
 		if data == nil || limit != lastLimit || c.Rotate != lastTurn || diff > 0 || !settled && flux < 0.05 {
-			if flux > 0.15 {
+			if c.overlay {
+				data, settled = encodeOverlay(img, c.Rotate, limit), true
+			} else if flux > 0.15 {
 				data, settled = encodeMoving(img, c.Rotate, limit, &step), false
 			} else {
 				data, settled = encodeSmall(img, c.Rotate, limit), true
@@ -197,7 +211,11 @@ func renderLoop() {
 			gap = max(gap, 400*time.Millisecond)
 		}
 		liveMu.Lock()
-		preview = data
+		if preview = data; c.overlay && watched { // the editor shows the video too
+			full := c
+			full.overlay = false
+			preview = encode(render(&full), c.Rotate, 256)
+		}
 		liveMu.Unlock()
 		if c.Paused {
 			drop()
@@ -222,6 +240,30 @@ func renderLoop() {
 					lastHash, fails, stuck = 0, 0, 0
 				}
 			}
+		}
+		if dev != nil && dev.clip != play && fails == 0 {
+			t := time.Now()
+			name, body, err := "openCP3.png", blankPNG(), error(nil)
+			if play != "" {
+				dev.flip = !dev.flip
+				name = map[bool]string{true: "openCP3-a.mp4", false: "openCP3-b.mp4"}[dev.flip]
+				body, err = os.ReadFile(clipPath(play))
+			}
+			if err == nil {
+				err = dev.sendClip(name, body)
+			}
+			logf("background %s, %d KB, %d ms: %v", name, len(body)>>10, time.Since(t).Milliseconds(), err)
+			if play != "" && !errors.Is(err, errBusy) {
+				clipDone(play, err)
+			}
+			if err == nil || errors.Is(err, errBusy) && play == "" {
+				dev.clip = play
+			}
+			if err != nil && !errors.Is(err, errBusy) {
+				drop() // start clean
+			}
+			lastHash = 0
+			continue
 		}
 		if dev != nil {
 			h := fnv.New64a()
@@ -315,7 +357,7 @@ func handler() http.Handler {
 		liveMu.Unlock()
 		liveMu.RLock()
 		defer liveMu.RUnlock()
-		js(w, map[string]any{"video": videoProblem(), "song": songInfo(), "kb": float64(len(preview)) / 1024, "online": online, "status": status, "sent": sentN, "ms": sendMs, "rgb": live, "addon": addonState(), "update": updateInfo(), "argus": argusState(), "sensors": getSnap().V, "images": imageList(), "fans": fanList(), "monitors": listMonitors()})
+		js(w, map[string]any{"video": videoProblem(), "clip": clipNow(), "song": songInfo(), "kb": float64(len(preview)) / 1024, "online": online, "status": status, "sent": sentN, "ms": sendMs, "rgb": live, "addon": addonState(), "update": updateInfo(), "argus": argusState(), "sensors": getSnap().V, "images": imageList(), "fans": fanList(), "monitors": listMonitors()})
 	})
 	m.HandleFunc("GET /figtree.ttf", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "font/ttf")
@@ -358,6 +400,7 @@ func handler() http.Handler {
 		w.Write(encode(renderAs(&c, true), false, 0))
 	})
 	playerRoutes(m)
+	clipRoutes(m)
 	m.HandleFunc("POST /api/window", func(w http.ResponseWriter, r *http.Request) { openEditor(); js(w, true) })
 	m.HandleFunc("GET /api/update", func(w http.ResponseWriter, r *http.Request) { js(w, updateInfo()) })
 	m.HandleFunc("POST /api/update", func(w http.ResponseWriter, r *http.Request) {

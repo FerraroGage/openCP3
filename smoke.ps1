@@ -128,6 +128,16 @@ $b = [Drawing.Bitmap]::new((Resolve-Path shots/rgb.png).Path); $rl = 0; $bl = 0
 for ($y = 0; $y -lt 320; $y++) { if ($b.GetPixel(5, $y).R -gt 200) { $rl++ }; if ($b.GetPixel(234, $y).B -gt 200) { $bl++ } }
 $b.Dispose(); Write-Host "lights: red $rl, blue $bl"
 if ($rl -lt 150 -or $bl -lt 150) { throw 'SignalRGB colors did not reach the screen' }
+# smooth playback: the window turns a video into a clip the cooler can play
+Invoke-RestMethod "$u/api/window" -Method Post -Headers $h -Body '' | Out-Null
+$l = $c.layouts[0] | ConvertTo-Json -Depth 8 | ConvertFrom-Json; $l.name = 'Smooth'; $l.bg = 'video'; $l.video = 'redblue.mp4'; $l | Add-Member smooth $true -Force; $c.layouts = @($l)
+Invoke-RestMethod "$u/api/config" -Method Post -Headers $h -Body ($c | ConvertTo-Json -Depth 8) | Out-Null
+Start-Sleep 5; $k = [Wn]::FindWindow('openCP3Window', [NullString]::Value); [Wn]::SetForegroundWindow($k) | Out-Null
+(New-Object -ComObject WScript.Shell).SendKeys('{F5}')
+for ($i = 0; $i -lt 60; $i++) { Start-Sleep 1; $s = Invoke-RestMethod "$u/api/status"; if ($s.clip.ready -or $s.clip.error) { break } }
+Write-Host "smooth clip: ready $($s.clip.ready), error '$($s.clip.error)'"
+Get-Content "$env:LOCALAPPDATA\openCP3\log.txt" | Select-String 'smooth'
+if (!$s.clip.ready) { throw 'the smooth clip was not made' }
 # updating: an old copy finds the new version, installs it and comes back by itself.
 # Its file is held open the whole time, which is what a program stuck on a USB device looks like.
 $dir = "$env:LOCALAPPDATA\Programs\openCP3"

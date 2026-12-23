@@ -80,6 +80,11 @@ var encoders = sync.Pool{New: func() any {
 // encode writes a PNG with red, green, blue and alpha for every pixel, the kind the official app sends.
 // colors is how many different colors to use, 0 for all of them.
 func encode(img *image.RGBA, rotate bool, colors int) []byte {
+	return encodeRaw(img, rotate, colors, false)
+}
+
+// encodeRaw is encode with a choice to keep the see-through parts. Those pictures are not reduced.
+func encodeRaw(img *image.RGBA, rotate bool, colors int, clear bool) []byte {
 	w, h := img.Rect.Dx(), img.Rect.Dy()
 	k := encoders.Get().(*encoder)
 	defer encoders.Put(k)
@@ -95,10 +100,10 @@ func encode(img *image.RGBA, rotate bool, colors int) []byte {
 			}
 		}
 	}
-	for i := 3; i < len(p); i += 4 {
+	for i := 3; i < len(p) && !clear; i += 4 {
 		p[i] = 255
 	}
-	if colors > 0 {
+	if colors > 0 && !clear {
 		reduce(p, colors)
 	}
 	// rows are stored as they are when there are few colors: repeats squeeze better than differences

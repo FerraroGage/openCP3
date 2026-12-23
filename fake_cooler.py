@@ -26,10 +26,13 @@ while 1:
             if cmd=='conn': r='{"attribute":["Status"],"sn":"TESTZ[Z"}'
             if cmd=='transport':
                 m=json.loads(body); r='{"state":"success","blockMaxSize":1024}'
-                if m['fileName'] in seen: code,r=400,'{"state":"failure","message":"end"}'
+                if m['fileName'] in seen and m['fileName'].endswith('.osd'): code,r=400,'{"state":"failure","message":"end"}'
                 seen.add(m['fileName']); cur=dict(m,b=[],left=m['fileSize'])
             if cmd=='transported':
-                x=b''.join(cur['b']); assert len(x)==cur['fileSize']; im=Image.open(io.BytesIO(x)); im.load(); assert im.size==(240,320) and im.mode=='RGBA'; ok+=1
-                open('/tmp/last.png','wb').write(x); open('/tmp/ok.txt','w').write(f'{ok} frames, last {len(x)} bytes'); r='{"state":"success"}'
+                x=b''.join(cur['b']); assert len(x)==cur['fileSize']; vid=cur['fileName'].endswith('.mp4')
+                if vid: open('/tmp/last.mp4','wb').write(x)
+                else: im=Image.open(io.BytesIO(x)); im.load(); assert im.size==(240,320) and im.mode=='RGBA'
+                ok+=1
+                open('/tmp/last.png','wb').write(x) if not vid else None; open('/tmp/ok.txt','w').write(f'{ok} frames, last {len(x)} bytes'); r='{"state":"success"}'
             h=f'1 {code}\r\nAckNumber={q+1}\r\n'+(f'ContentType=json\r\nContentLength={len(r)}\r\n' if r else '')+'\r\n'+r
             c.sendall(fr(h.encode()))

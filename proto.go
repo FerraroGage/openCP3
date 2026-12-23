@@ -75,6 +75,8 @@ type Cooler struct {
 	seq  int
 	buf  []byte
 	last string
+	clip string // what it is playing behind the pictures
+	flip bool   // which of two file names to use next
 	Info map[string]any
 }
 
@@ -154,6 +156,7 @@ func (c *Cooler) Connect() error {
 	return err
 }
 
+// SendFrame shows one full picture.
 func (c *Cooler) SendFrame(png []byte) error {
 	name := time.Now().Format("2006-01-02_15-04-05.000")
 	name = strings.Replace(name, ".", "-", 1) + ".osd"
@@ -162,6 +165,10 @@ func (c *Cooler) SendFrame(png []byte) error {
 		return c.SendFrame(png)
 	}
 	c.last = name
+	return c.send(name, png, 5*time.Second)
+}
+
+func (c *Cooler) send(name string, png []byte, d time.Duration) error {
 	if _, err := c.request("transport", struct {
 		T string `json:"type"`
 		S int    `json:"fileSize"`
@@ -177,7 +184,7 @@ func (c *Cooler) SendFrame(png []byte) error {
 			return err
 		}
 	}
-	r, err := c.readFrame(5 * time.Second)
+	r, err := c.readFrame(d)
 	if err != nil {
 		return fmt.Errorf("image data: %w", err)
 	}
@@ -187,6 +194,6 @@ func (c *Cooler) SendFrame(png []byte) error {
 	_, err = c.request("transported", struct {
 		M string `json:"md5"`
 		N string `json:"fileName"`
-	}{"todo", name}, 5*time.Second)
+	}{"todo", name}, d)
 	return err
 }

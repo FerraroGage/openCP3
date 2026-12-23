@@ -134,7 +134,7 @@ func playerRoutes(m *http.ServeMux) {
 	})
 	m.HandleFunc("GET /media/{name}", func(w http.ResponseWriter, r *http.Request) {
 		n := filepath.Base(r.PathValue("name"))
-		if !isVideo(n) {
+		if !isVideo(n) && !strings.HasSuffix(strings.ToLower(n), ".gif") {
 			http.NotFound(w, r)
 			return
 		}

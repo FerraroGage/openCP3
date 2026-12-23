@@ -49,7 +49,8 @@ type Layout struct {
 	Fit      string   `json:"fit"` // fill fit
 	Dim      float64  `json:"dim"`
 	Accent   string   `json:"accent"`
-	Follow   bool     `json:"follow"` // accent follows SignalRGB
+	Smooth   bool     `json:"smooth,omitempty"` // the cooler plays the video or GIF itself
+	Follow   bool     `json:"follow"`           // accent follows SignalRGB
 	Shadow   bool     `json:"shadow"`
 	Skip     bool     `json:"skip"` // leave out when cycling
 	Font     string   `json:"font"`
@@ -99,7 +100,8 @@ type Config struct {
 	NightLevel float64  `json:"nightLevel"`
 	GpuWarn    int      `json:"gpuWarn"` // degrees C, 0 = off
 	Welcome    bool     `json:"welcome"` // show the first-run guide
-	Added      int      `json:"added"`   // newer starter layouts already offered
+	overlay    bool     // drawing only what goes over a clip the cooler plays
+	Added      int      `json:"added"` // newer starter layouts already offered
 }
 
 func defaults() Config {

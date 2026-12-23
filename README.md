@@ -61,7 +61,9 @@ It checks the releases here every half hour and installs a new one once the edit
 
 ## Video backgrounds
 
-A video plays muted in a hidden Edge window using YouTube's normal embed player, and the app copies the picture from there. Nothing is downloaded. Some videos don't allow embedding and won't play. The screen's cable is slow, so expect a few frames a second.
+A video plays muted in a hidden Edge window using YouTube's normal embed player, and the app copies the picture from there. Nothing is downloaded. Some videos don't allow embedding and won't play. That way gives about 4 pictures a second.
+
+For real smooth motion use a video file or a GIF and turn on Smooth under Background. The app turns up to 30 seconds of it into a clip, uploads it once, and the cooler plays it by itself at 30 frames a second with your widgets on top.
 
 ## SignalRGB
 

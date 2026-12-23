@@ -24,7 +24,7 @@ const (
 )
 
 // variables, so the Windows check can build an "old" copy that updates from a stand-in for GitHub
-var version = "2.12.0"
+var version = "2.13.0"
 
 var releasesURL = "https://api.github.com/repos/" + repo + "/releases?per_page=10"
 var downloadPrefix = "https://github.com/" + repo + "/releases/download/"

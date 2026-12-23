@@ -42,3 +42,13 @@ Also seen: `brightness` `{"value":0-100}` and `rotate` `{"degree":0 or 180}`.
 The `.osd` file is a 240 x 320 RGBA PNG. Use a new file name every time: a name the cooler already has is answered with `1 400`.
 
 If anything extra is mixed into the bytes in step 2, the cooler still answers `200` but shows a white screen.
+
+## Video behind the picture
+
+The cooler has two layers. `.osd` pictures are the top one, and their see-through parts show the background.
+
+The background is sent the same way with a normal file name, for example `{"type":"media","fileSize":171015,"fileName":"240X320.png"}`. It takes PNG and H.264 `.mp4`, and plays a video in a loop on its own. Unlike `.osd` files, a background can use a name again. The official app's own clips are H.264 Main, yuv420p, 20 frames a second and up to 720 x 960. When it converts one it uses libx264, `-pix_fmt yuv420p -bf 0`, 1000k and no sound.
+
+## Pauses
+
+Every 4 to 6 minutes the cooler answers nothing for 5 to 10 seconds. It does this with the official app too, at one picture a second.
