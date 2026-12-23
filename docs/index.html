@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>openCP3: PCCooler DC360 Pro screen software for Windows</title>
+<meta name="description" content="Free, unofficial software for the screen on the PCCooler (CPS) DC360 Pro ARGB Display cooler. Show temps, a clock, album covers, pictures or video.">
+<link rel="canonical" href="https://ferrarogage.github.io/openCP3/"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<meta property="og:type" content="website"><meta property="og:title" content="openCP3: software for the PCCooler DC360 Pro screen"><meta property="og:description" content="Free, unofficial Windows app for laying out the screen on a PCCooler DC360 Pro."><meta property="og:url" content="https://ferrarogage.github.io/openCP3/"><meta property="og:image" content="https://ferrarogage.github.io/openCP3/editor.png"><meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"openCP3","description":"Free, unofficial Windows app for the screen on the PCCooler DC360 Pro ARGB Display liquid cooler.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows","url":"https://ferrarogage.github.io/openCP3/","downloadUrl":"https://github.com/FerraroGage/openCP3/releases","sameAs":"https://github.com/FerraroGage/openCP3","license":"https://opensource.org/license/mit","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<style>
+@font-face{font-family:Figtree;src:url(figtree.ttf);font-weight:300 900;font-display:swap}
+:root{--side:#f7f8f8;--field:#e7eaec;--ink:#15191c;--mute:#566067;--lit:#1c4fd6;--on:#fff;--line:#c3c9cd;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--side:#1e2023;--field:#141517;--ink:#f1f2f2;--mute:#a4a9ae;--lit:#7aa2ff;--on:#07122e;--line:#3a3e43;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;font:17px/1.6 Figtree,sans-serif;background:var(--side);color:var(--ink)}a{color:var(--lit)}img{max-width:100%;height:auto;display:block}
+nav,main{max-width:1080px;margin:auto;padding:0 24px}nav{display:flex;align-items:center;gap:10px;height:64px;font-weight:700}nav img{width:28px}nav a{margin-left:auto;font-weight:500;padding:10px 0}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.1;margin:36px 0 14px;max-width:19ch}h2{font-size:26px;line-height:1.25;margin:60px 0 10px}h3{font-size:18px;margin:26px 0 4px}p,ul,ol{max-width:68ch;margin:0 0 14px}li{margin:5px 0}.note{color:var(--mute);font-size:15px}
+.get{display:inline-block;background:var(--lit);color:var(--on);font-weight:600;text-decoration:none;padding:13px 24px;border-radius:8px;margin:8px 0 10px}.shot{border:1px solid var(--line);border-radius:10px;margin:30px 0 0}
+table{border-collapse:collapse;width:100%;max-width:760px}td,th{text-align:left;padding:10px 14px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}:focus-visible{outline:2px solid var(--ink);outline-offset:3px}footer{border-top:1px solid var(--line);margin:64px 0 0;padding:22px 0 44px;color:var(--mute);font-size:15px}
+</style></head><body>
+<nav><img src="icon.png" alt="" width="28" height="28">openCP3<a href="https://github.com/FerraroGage/openCP3">Source on GitHub</a></nav>
+<main><h1>Software for the PCCooler DC360 Pro screen</h1>
+<p>openCP3 is a free Windows app that decides what the little screen on your PCCooler DC360 Pro ARGB Display cooler shows. Lay out temps, a clock, album covers, pictures or video however you want. It's an unofficial replacement for the screen part of PCCooler's CPS software.</p>
+<a class="get" id="get" href="https://github.com/FerraroGage/openCP3/releases">Download for Windows</a>
+<p class="note" id="note">Beta, open source, no account. Not made by or connected to PCCooler or CPS.</p>
+<img class="shot" src="editor.png" width="1320" height="860" alt="The openCP3 editor with a tile layout showing the time, GPU temperature, CPU load and RAM on a DC360 Pro screen">
+
+<h2>What it can show</h2>
+<ul><li>CPU and GPU load, GPU temperature, memory, disk, network speed and top apps</li><li>the song that's playing, with its cover flat, on a turning record or on a CD</li><li>pictures, GIFs, a video file, a YouTube link or a live window</li><li>shapes that follow your SignalRGB lighting</li></ul>
+<p>It can switch layouts when a game opens and dim the screen at night. GPU readings need an NVIDIA card for now.</p>
+<img class="shot" src="layouts.png" alt="Some of the openCP3 templates for the 240 by 320 cooler screen">
+
+<h2>How to install it</h2>
+<ol><li>Quit the official CPS app from its tray icon and turn off its start with Windows option. Only one program can use the screen at a time.</li><li>Download and run <b>openCP3-Setup.exe</b>. It doesn't need admin.</li><li>Follow the setup guide to connect the cooler and pick a screen.</li></ol>
+<p>The installer isn't signed, so Windows may warn you about it. The full source is on GitHub, and so are the steps to build it yourself.</p>
+
+<h2>Which coolers work</h2>
+<table><tr><th>Cooler</th><th>Status</th></tr><tr><td>PCCooler DC360 Pro ARGB Display</td><td>Works. Tested on one PC, firmware V1.2.3</td></tr><tr><td>Other PCCooler or CPS coolers with a screen, such as the DT360 or DX360 Pro</td><td>Untested. Their screens are different, so don't expect them to work yet. <a href="https://github.com/FerraroGage/openCP3/issues">Open an issue</a> if you try one.</td></tr></table>
+
+<h2>Common questions</h2>
+<h3>Is this the official PCCooler software?</h3><p>No. The official app is called CPS and comes from PCCooler. If you searched for "PCCooler CP3 software", CPS is the official one and openCP3 is this unofficial one.</p>
+<h3>Can it change my pump or fan speed?</h3><p>No. It only sends pictures to the screen. Set the pump and fans in your BIOS.</p>
+<h3>How do I show CPU temperature?</h3><p>Windows only gives CPU temperature to programs with a driver, and openCP3 doesn't install one. It reads it from Argus or LibreHardwareMonitor if you run either.</p>
+<h3>The cooler isn't found. What should I check?</h3><p>Make sure the CPS app is fully closed, and that the cooler's USB cable is plugged into the motherboard.</p>
+<h3>The screen flashes white. Can I stop it?</h3><p>That happens when too much of the picture changes at once. Set Picture detail to Low in Settings.</p>
+<h3>Does it run on Mac or Linux?</h3><p>No, only Windows. The <a href="https://github.com/FerraroGage/openCP3/blob/main/docs/PROTOCOL.md">notes on how the screen talks over USB</a> are public if you want to build something for another system.</p>
+<footer>MIT license. PCCooler and CPS are names of their owner, used here only to say what the app works with.</footer></main>
+<script>
+if(!/Windows/.test(navigator.userAgent))document.getElementById('note').prepend('This is a Windows app, so open this page on the PC with the cooler. ');
+fetch('https://api.github.com/repos/FerraroGage/openCP3/releases?per_page=10').then(r=>r.json()).then(l=>{const a=l.filter(r=>!r.draft).sort((a,b)=>b.published_at.localeCompare(a.published_at)).flatMap(r=>r.assets).find(a=>a.name=='openCP3-Setup.exe');if(a)document.getElementById('get').href=a.browser_download_url}).catch(()=>{});
+</script></body></html>

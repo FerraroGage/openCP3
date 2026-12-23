@@ -1,6 +1,8 @@
 # openCP3
 
-Unofficial app for the little screen on the PCCooler DC360 Pro ARGB Display cooler. The official one only let me do so much, so this one lets you lay the screen out however you want.
+Free, unofficial Windows software for the screen on the PCCooler (CPS) DC360 Pro ARGB Display cooler. PCCooler's official CPS app only let me do so much, so this one lets you lay the screen out however you want: temps, a clock, album covers, pictures or video.
+
+[Website](https://ferrarogage.github.io/openCP3/) | [Download](../../releases)
 
 ![editor](docs/editor.png)
 
@@ -85,7 +87,7 @@ The cooler gets overwhelmed when a lot of the picture changes, and flashes white
 
 ## Building
 
-Needs Go 1.24 or newer. The libraries are in `third`.
+Needs Go 1.26 or newer. The libraries are in `third`.
 
 ```
 GOOS=windows go build -trimpath -ldflags "-H windowsgui -s -w" -o openCP3.exe .
