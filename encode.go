@@ -14,24 +14,54 @@ import (
 
 // The cooler unpacks each picture on a slow chip. Big ones make it stop answering and flash white, so
 // pictures are kept under a size by using fewer colors, chosen to fit the picture.
-var colorSteps = []int{256, 160, 104, 72, 48, 32, 22, 14}
-var lastStep int
+var colorSteps = []int{0, 512, 256, 160, 104, 72, 48, 32, 22, 14} // 0 = all of them
 
+// encodeSmall finds the most colors that still fit. More colors always means a bigger file, so it
+// can halve its way there: four tries at most.
 func encodeSmall(img *image.RGBA, rotate bool, limit int) []byte {
-	// start one step better than last time, since pictures in a row are usually alike
-	var b []byte
-	if lastStep == 0 {
-		if b = encode(img, rotate, 0); len(b) <= limit {
+	best := encode(img, rotate, 0)
+	if len(best) <= limit {
+		return best
+	}
+	lo, hi := 1, len(colorSteps)-1
+	best = nil
+	for lo <= hi {
+		mid := (lo + hi) / 2
+		if b := encode(img, rotate, colorSteps[mid]); len(b) <= limit {
+			best, hi = b, mid-1
+		} else {
+			if mid == len(colorSteps)-1 {
+				return b
+			}
+			lo = mid + 1
+		}
+	}
+	return best
+}
+
+// encodeMoving starts from what fitted last time, since pictures in a row are alike. It is quicker, and
+// one step off now and then doesn't show in motion.
+func encodeMoving(img *image.RGBA, rotate bool, limit int, step *int) []byte {
+	for i := max(0, *step-1); ; i++ {
+		b := encode(img, rotate, colorSteps[i])
+		if *step = i; len(b) <= limit || i == len(colorSteps)-1 {
 			return b
 		}
 	}
-	for i := max(0, lastStep-1); i < len(colorSteps); i++ {
-		lastStep = i
-		if b = encode(img, rotate, colorSteps[i]); len(b) <= limit {
-			break
+}
+
+// changed is how much of the picture is different from the one before, 0 to 1.
+func changed(a, b []byte) float64 {
+	if len(a) != len(b) || len(a) == 0 {
+		return 1
+	}
+	n := 0
+	for i := 0; i+3 < len(a); i += 4 {
+		if a[i] != b[i] || a[i+1] != b[i+1] || a[i+2] != b[i+2] {
+			n++
 		}
 	}
-	return b
+	return float64(n*4) / float64(len(a))
 }
 
 // encoder keeps the big buffers between pictures, so memory isn't thrown away several times a second.
@@ -171,7 +201,7 @@ func reduce(p []byte, n int) {
 			from = append(from, b)
 		}
 	}
-	pal = append(pal, split(list, n-kept)...)
+	pal = append(pal, split(slices.Clone(list), n-kept)...) // split reorders what it is given
 	near := func(c [3]float64) int {
 		best, bd := 0, math.MaxFloat64
 		for i, q := range pal {

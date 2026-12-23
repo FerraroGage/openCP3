@@ -30,6 +30,13 @@ func readMedia(on func() bool, put func(Song)) {
 	}
 	t := time.Now()
 	for ; on(); time.Sleep(time.Second) {
-		put(Song{Title: "Low Desert (Official Audio)", Artist: "The Night Shift", Pos: 80 * time.Second, End: 200 * time.Second, At: t, Playing: true, Art: a, Color: c})
+		put(Song{Title: or(os.Getenv("TITLE"), "Low Desert (Official Audio)"), Artist: or(os.Getenv("ARTIST"), "The Night Shift"), Pos: 80 * time.Second, End: 200 * time.Second, At: t, Playing: true, Art: a, Color: c})
 	}
+}
+
+func or(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }

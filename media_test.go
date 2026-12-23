@@ -50,3 +50,50 @@ func TestEncodeSmall(t *testing.T) {
 		}
 	}
 }
+
+func TestWithoutArtist(t *testing.T) {
+	for _, c := range [][3]string{
+		{"Xbox the Musical: IT WORKS NO MORE (Parody Song) ■ The Chalkeaters", "The Chalkeaters", "Xbox the Musical: IT WORKS NO MORE (Parody Song)"},
+		{"Queen - Bohemian Rhapsody", "Queen", "Bohemian Rhapsody"},
+		{"Queen of Hearts", "Queen", "Queen of Hearts"},
+		{"Me and Queen", "Queen", "Me and Queen"},
+		{"Song by (Queen", "Queen", "Song by (Queen"},
+		{"Metallica", "Metallica", "Metallica"},
+	} {
+		if g := withoutArtist(c[0], c[1]); g != c[2] {
+			t.Errorf("%q became %q", c[0], g)
+		}
+	}
+}
+
+// Fewer colors must still be the right colors.
+func TestReduceStaysClose(t *testing.T) {
+	im := image.NewRGBA(image.Rect(0, 0, LW, LH))
+	for y := 0; y < LH; y++ {
+		for x := 0; x < LW; x++ {
+			im.Set(x, y, color.RGBA{uint8(x), uint8(y * 255 / LH), uint8((x*7 + y*3) % 256), 255})
+		}
+	}
+	last := 0.0
+	for _, n := range []int{512, 104, 32} {
+		p, err := png.Decode(bytes.NewReader(encode(im, false, n)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := 0.0
+		for y := 0; y < LH; y++ {
+			for x := 0; x < LW; x++ {
+				a, b := im.RGBAAt(x, y), color.RGBAModel.Convert(p.At(x, y)).(color.RGBA)
+				for _, d := range []int{int(a.R) - int(b.R), int(a.G) - int(b.G), int(a.B) - int(b.B)} {
+					sum += float64(max(d, -d))
+				}
+			}
+		}
+		off := sum / (LW * LH * 3)
+		t.Logf("%d colors: off by %.1f on average", n, off)
+		if off > 30 || off < last {
+			t.Fatalf("%d colors: off by %.1f", n, off)
+		}
+		last = off
+	}
+}

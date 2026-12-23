@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -134,6 +133,8 @@ func renderLoop() {
 	fails, stuck := 0, 0
 	var data, lastPix []byte
 	lastLimit, lastTurn, sinceStall := 0, false, 0
+	flux, step, settled := 0.0, 5, true
+	var careful time.Time
 	var slow time.Duration // extra rest between pictures, grows when the cooler stops answering
 	drop := func() {
 		if dev != nil {
@@ -162,19 +163,26 @@ func renderLoop() {
 			want = lay.Video
 		}
 		keepPlayer(want)
-		moving := lay.Bg == "video" || lay.Bg == "window" || lay.Bg == "monitor" || strings.HasSuffix(strings.ToLower(lay.Image), ".gif")
 		spin := spinning(lay)
 		lit := usesRGB(lay)
-		moving = moving || spin || lit
+		img := render(&c)
+		diff := changed(img.Pix, lastPix)
+		flux = flux*0.8 + diff*0.2         // how much has been changing lately
 		detail := max(0, min(c.Detail, 2)) // normal, low, high
 		limit := []int{36, 26, 70}[detail] << 10
-		if moving {
+		if flux > 0.15 {
 			limit = []int{24, 16, 45}[detail] << 10
 		}
-		img := render(&c)
+		if time.Now().Before(careful) { // it choked on a big one recently
+			limit = min(limit, 36<<10)
+		}
 		// most pictures are the same as the last one: don't pack those again
-		if data == nil || limit != lastLimit || c.Rotate != lastTurn || !bytes.Equal(img.Pix, lastPix) {
-			data = encodeSmall(img, c.Rotate, limit)
+		if data == nil || limit != lastLimit || c.Rotate != lastTurn || diff > 0 || !settled && flux < 0.05 {
+			if flux > 0.15 {
+				data, settled = encodeMoving(img, c.Rotate, limit, &step), false
+			} else {
+				data, settled = encodeSmall(img, c.Rotate, limit), true
+			}
 			lastPix, lastLimit, lastTurn = img.Pix, limit, c.Rotate
 		}
 		useMedia(&c.Layouts[c.Active])
@@ -230,6 +238,9 @@ func renderLoop() {
 					// is sent. Only slow down when it gave up on a picture it had already accepted.
 					if !errors.Is(err, errBusy) {
 						slow = min(slow+400*time.Millisecond, 2*time.Second)
+						if len(data) > 45<<10 {
+							careful = time.Now().Add(15 * time.Minute)
+						}
 					}
 					logf("send failed (%d): %v, %d KB, %d pictures since the last one", fails, err, len(data)>>10, sinceStall)
 					sinceStall = 0

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/fogleman/gg"
 	"github.com/golang/freetype/truetype"
@@ -59,6 +60,55 @@ func face(name string, size float64) font.Face {
 	f := truetype.NewFace(t, &truetype.Options{Size: size, DPI: 72})
 	faces[key] = f
 	return f
+}
+
+// fonts that cover other alphabets and symbols, tried when the chosen one lacks a letter
+var spares = []string{"segoeuib.ttf", "yugothb.ttc", "malgunbd.ttf", "msyhbd.ttc", "seguisym.ttf"}
+
+func missing(name, s string) int {
+	face(name, 20) // loads it
+	n := 0
+	for _, r := range s {
+		if r != ' ' && fonts[name].Index(r) == 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// drawable picks a font that has every letter, or leaves out the odd symbol no font has, so a song
+// title never shows an empty box.
+func drawable(name, s string) (string, string) {
+	lost := missing(name, s)
+	if lost == 0 {
+		return name, s
+	}
+	letters := 0
+	for _, r := range s {
+		if unicode.IsLetter(r) && fonts[name].Index(r) == 0 {
+			letters++
+		}
+	}
+	if letters > 0 {
+		for _, f := range spares {
+			if _, ok := fontFiles["spare "+f]; !ok {
+				fontFiles["spare "+f] = f
+			}
+			if n := missing("spare "+f, s); n < lost {
+				name, lost = "spare "+f, n
+			}
+		}
+	}
+	s = strings.Map(func(r rune) rune {
+		if r != ' ' && fonts[name].Index(r) == 0 {
+			if unicode.IsLetter(r) {
+				return r
+			}
+			return -1
+		}
+		return r
+	}, s)
+	return name, strings.Join(strings.Fields(s), " ")
 }
 
 var colorNone = color.NRGBA{A: 255}
@@ -252,6 +302,10 @@ var textShadow bool // drop shadow for text on busy backgrounds
 
 // fitted text: as large as the box allows
 func fitText(dc *gg.Context, fnt, s, probe string, x, y, w, h float64, align string) {
+	same := s == probe
+	if fnt, s = drawable(fnt, s); same {
+		probe = s
+	}
 	size := h * 1.05
 	dc.SetFontFace(face(fnt, size))
 	if tw, _ := dc.MeasureString(probe); tw > w && tw > 0 {
@@ -283,6 +337,13 @@ func fitText(dc *gg.Context, fnt, s, probe string, x, y, w, h float64, align str
 	dc.DrawStringAnchored(s, px, y+h/2+size*0.36, ax, 0)
 }
 
+var litBg color.RGBA // last background color taken from SignalRGB
+
+func far(a, b color.RGBA, n int) bool {
+	d := func(x, y uint8) bool { return int(x)-int(y) > n || int(y)-int(x) > n }
+	return d(a.R, b.R) || d(a.G, b.G) || d(a.B, b.B)
+}
+
 var renderMu sync.Mutex // guards the font, image and capture caches
 
 func render(c *Config) *image.RGBA { return renderAs(c, false) }
@@ -306,7 +367,11 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 	case "rgb":
 		if live {
 			r, g, b := grid.mean()
-			base = color.RGBA{uint8(r), uint8(g), uint8(b), 255}
+			// small wobbles in the lighting would redraw the whole screen for nothing
+			if q := (color.RGBA{uint8(r), uint8(g), uint8(b), 255}); far(q, litBg, 5) {
+				litBg = q
+			}
+			base = litBg
 			draw.Draw(img, img.Rect, image.NewUniform(base), image.Point{}, draw.Src)
 		}
 	case "album":
@@ -861,25 +926,42 @@ func analog(dc *gg.Context, w *Widget, cx, cy, r float64, col color.NRGBA) {
 	dc.Fill()
 }
 
-// wrap splits a title into at most n lines at a space, only when it would get too small on one.
-func wrap(dc *gg.Context, fnt, s string, w, h float64, n int) []string {
-	dc.SetFontFace(face(fnt, h))
-	if tw, _ := dc.MeasureString(s); tw <= w*1.25 || n < 2 {
-		return []string{s}
-	}
+// lines breaks a title over up to n lines, picking whatever gives the biggest letters in the box.
+// It returns the lines and the size of one line.
+func lines(dc *gg.Context, fnt, s string, w, h float64, n int) ([]string, float64) {
+	fnt, s = drawable(fnt, s)
+	dc.SetFontFace(face(fnt, 40))
+	wide := func(t string) float64 { v, _ := dc.MeasureString(t); return v / 40 }
 	words := strings.Fields(s)
-	best, cut := math.MaxFloat64, 0
-	for i := 1; i < len(words); i++ {
-		a, _ := dc.MeasureString(strings.Join(words[:i], " "))
-		b, _ := dc.MeasureString(strings.Join(words[i:], " "))
-		if m := math.Max(a, b); m < best {
-			best, cut = m, i
+	best, size := []string{s}, math.Min(h/1.08, w/math.Max(0.1, wide(s)))
+	for k := 2; k <= min(n, len(words)); k++ {
+		// narrowest column that still needs only k lines
+		lo, hi := 0.0, wide(s)
+		var got []string
+		for i := 0; i < 14; i++ {
+			mid := (lo + hi) / 2
+			var out []string
+			row, ok := "", true
+			for _, q := range words {
+				t := strings.TrimSpace(row + " " + q)
+				if wide(t) > mid && row != "" {
+					out, row = append(out, row), q
+				} else {
+					row = t
+				}
+				ok = ok && wide(row) <= mid
+			}
+			if out = append(out, row); ok && len(out) <= k {
+				got, hi = out, mid
+			} else {
+				lo = mid
+			}
+		}
+		if z := math.Min(h/(1.12*float64(k)), w/math.Max(0.1, hi)); got != nil && z > size*1.12 {
+			best, size = got, z
 		}
 	}
-	if cut == 0 {
-		return []string{s}
-	}
-	return []string{strings.Join(words[:cut], " "), strings.Join(words[cut:], " ")}
+	return best, size
 }
 
 type buf struct{ b []byte }

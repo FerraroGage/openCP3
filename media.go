@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/fogleman/gg"
 	xdraw "golang.org/x/image/draw"
@@ -92,6 +93,28 @@ var extra = regexp.MustCompile(`(?i)\s*([(\[](feat|ft|with|official|lyric|audio|
 func cleanTitle(t string) string {
 	if c := strings.TrimSpace(extra.ReplaceAllString(t, "")); c != "" {
 		return c
+	}
+	return t
+}
+
+// withoutArtist takes the artist out of titles like "Artist - Song" and "Song | Artist", since the
+// name is shown under it anyway.
+func withoutArtist(t, artist string) string {
+	low, a := strings.ToLower(t), strings.ToLower(strings.TrimSuffix(artist, " - Topic"))
+	if len(a) < 3 || len(low) != len(t) {
+		return t
+	}
+	symbol := func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }
+	if strings.HasPrefix(low, a) {
+		if rest := strings.TrimLeft(t[len(a):], " "); rest != "" && strings.ContainsRune("-–—|:•·~", []rune(rest)[0]) {
+			return strings.TrimLeftFunc(rest, func(r rune) bool { return r == ' ' || strings.ContainsRune("-–—|:•·~", r) })
+		}
+	}
+	if strings.HasSuffix(low, a) {
+		rest := strings.TrimRight(t[:len(t)-len(a)], " ")
+		if r := []rune(rest); len(r) > 3 && symbol(r[len(r)-1]) && !strings.ContainsRune("&,.()\"'", r[len(r)-1]) {
+			return strings.TrimRight(strings.TrimRight(string(r[:len(r)-1]), " "), "-–—|:•·~ ")
+		}
 	}
 	return t
 }
@@ -194,6 +217,8 @@ func drawMedia(dc *gg.Context, l *Layout, w *Widget, s Song, col color.NRGBA, x,
 	title, artist := cleanTitle(s.Title), s.Artist
 	if w.RawTitle {
 		title = s.Title
+	} else {
+		title = withoutArtist(title, artist)
 	}
 	if title == "" {
 		title, artist = "Nothing playing", "Play a song to see it here"
@@ -216,27 +241,27 @@ func drawMedia(dc *gg.Context, l *Layout, w *Widget, s Song, col color.NRGBA, x,
 		dc.DrawRectangle(x, y+H-bh, W*f, bh)
 		dc.Fill()
 	}
-	if w.NoArtist {
-		lines := wrap(dc, l.Font, title, W, th*0.48, 2)
-		dc.SetColor(col)
-		for i, t := range lines {
-			fitText(dc, l.Font, t, t, x, y+float64(i)*th*0.5, W, th/float64(len(lines))*0.94, w.Align)
-		}
-		return
+	room, below := th, 0.0
+	if !w.NoArtist && artist != "" {
+		below = math.Min(th*0.36, 24)
+		room = th - below - th*0.03
 	}
-	lines := wrap(dc, l.Font, title, W, th*0.34, 2)
+	rows, size := lines(dc, l.Font, title, W, room, 3)
+	each := math.Min(room/float64(len(rows)), size*1.14)
+	top := y
+	if w.NoArtist { // nothing under it: sit in the middle
+		top += (room - each*float64(len(rows))) / 2
+	} else {
+		top += room - each*float64(len(rows))
+	}
 	dc.SetColor(col)
-	if len(lines) < 2 || H < 70 {
-		fitText(dc, l.Font, title, title, x, y, W, th*0.58, w.Align)
+	for i, t := range rows {
+		fitText(dc, l.Font, t, t, x, top+float64(i)*each, W, size/1.05, w.Align)
+	}
+	if below > 0 {
 		dc.SetColor(sub)
-		fitText(dc, l.Font, artist, artist, x, y+th*0.62, W, th*0.36, w.Align)
-		return
+		fitText(dc, l.Font, artist, artist, x, y+th-below, W, below*0.94, w.Align)
 	}
-	for i, t := range lines {
-		fitText(dc, l.Font, t, t, x, y+float64(i)*th*0.36, W, th*0.34, w.Align)
-	}
-	dc.SetColor(sub)
-	fitText(dc, l.Font, artist, artist, x, y+th*0.75, W, th*0.24, w.Align)
 }
 
 func songInfo() map[string]any {
