@@ -135,6 +135,7 @@ func renderLoop() {
 	lastLimit, lastTurn, sinceStall := 0, false, 0
 	flux, step, settled := 0.0, 5, true
 	lastOver := false
+	pace := newPacer()
 	var careful time.Time
 	var slow time.Duration // extra rest between pictures, grows when the cooler stops answering
 	drop := func() {
@@ -181,6 +182,9 @@ func renderLoop() {
 		limit := []int{36, 26, 70}[detail] << 10
 		if flux > 0.15 {
 			limit = []int{24, 16, 45}[detail] << 10
+			if !c.Fixed {
+				limit = min(limit, int(pace.size))
+			}
 		}
 		if time.Now().Before(careful) { // it choked on a big one recently
 			limit = min(limit, 36<<10)
@@ -189,7 +193,7 @@ func renderLoop() {
 		if c.overlay != lastOver {
 			data, lastOver = nil, c.overlay
 		}
-		if data == nil || limit != lastLimit || c.Rotate != lastTurn || diff > 0 || !settled && flux < 0.05 {
+		if data == nil || (limit != lastLimit && flux <= 0.15) || c.Rotate != lastTurn || diff > 0 || !settled && flux < 0.05 {
 			if c.overlay {
 				data, settled = encodeOverlay(img, c.Rotate, limit), true
 			} else if flux > 0.15 {
@@ -201,15 +205,15 @@ func renderLoop() {
 		}
 		useMedia(&c.Layouts[c.Active])
 		gap := time.Second / time.Duration(c.FPS)
-		if lit {
+		if !c.Fixed {
+			gap = pace.every
+		} else if lit || spin {
 			gap = max(gap, 200*time.Millisecond)
 		}
-		if spin {
-			gap = max(gap, 250*time.Millisecond)
-		}
 		if lay.Bg == "window" || lay.Bg == "monitor" {
-			gap = max(gap, 400*time.Millisecond)
+			gap = max(gap, 200*time.Millisecond)
 		}
+		pace.report(limit)
 		liveMu.Lock()
 		if preview = data; c.overlay && watched { // the editor shows the video too
 			full := c
@@ -271,15 +275,16 @@ func renderLoop() {
 			if h.Sum64() != lastHash || time.Since(lastSent) > 15*time.Second {
 				t := time.Now()
 				err := dev.SendFrame(data)
-				// give the cooler as long to draw a picture as it took to receive it
-				gap = max(gap, min(2*time.Since(t), 2*time.Second))
-				gap += slow
+				// give the cooler some time to draw it
+				took := time.Since(t)
+				gap = max(gap, min(took*3/2, 2*time.Second)) + slow
 				if err != nil {
 					fails++
 					// Every few minutes the cooler stops to do something of its own and answers nothing, whatever
 					// is sent. Only slow down when it gave up on a picture it had already accepted.
 					if !errors.Is(err, errBusy) {
 						slow = min(slow+400*time.Millisecond, 2*time.Second)
+						pace.failed()
 						if len(data) > 45<<10 {
 							careful = time.Now().Add(15 * time.Minute)
 						}
@@ -291,7 +296,8 @@ func renderLoop() {
 						setStatus(false, "Lost the cooler screen. Reconnecting.")
 					}
 				} else {
-					slow = slow * 97 / 100
+					slow = slow * 9 / 10
+					pace.sent(took, len(data), flux > 0.15)
 					sinceStall++
 					fails, lastHash, lastSent = 0, h.Sum64(), time.Now()
 					liveMu.Lock()

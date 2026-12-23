@@ -75,6 +75,7 @@ type Config struct {
 	Layouts    []Layout `json:"layouts"`
 	Active     int      `json:"active"`
 	FPS        int      `json:"fps"`
+	Fixed      bool     `json:"fixedSpeed,omitempty"` // use FPS instead of finding the best speed
 	Rotate     bool     `json:"rotate"`
 	Brightness float64  `json:"brightness"`
 	H24        bool     `json:"h24"`

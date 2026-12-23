@@ -1,3 +1,8 @@
+- moving pictures no longer run at a fixed speed. The app now finds how fast the cooler can go by itself, up to 10 pictures a second, and eases off when it falls behind. The old slider is still in Settings if you want it
+- the log says how fast it is going, once a minute
+
+From 2.13:
+
 - smooth video: turn on Smooth under Background for a video file or GIF. The cooler plays it by itself at 30 frames a second, with your widgets on top. Before, it got about 4 pictures a second
 - this is new and has only been tried against a simulated cooler, so it is off until you turn it on
 
