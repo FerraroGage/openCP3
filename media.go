@@ -285,7 +285,7 @@ func (s Song) progress() float64 {
 
 func spinning(l *Layout) bool {
 	for _, w := range l.Widgets {
-		if w.Type == "art" && (w.Style == "record" || w.Style == "disc") {
+		if w.Type == "art" && (w.Style == "record" || w.Style == "disc" || w.Style == "sleeve") {
 			return nowPlaying().Playing
 		}
 	}

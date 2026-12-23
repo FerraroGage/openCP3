@@ -25,7 +25,7 @@ import (
 
 const LW, LH = 240, 320
 
-var fontFiles = map[string]string{"Bahnschrift": "bahnschrift.ttf", "Segoe UI": "segoeuib.ttf", "Consolas": "consolab.ttf", "Impact": "impact.ttf", "Georgia": "georgiab.ttf", "Comic Sans": "comicbd.ttf"}
+var fontFiles = map[string]string{"Bahnschrift": "bahnschrift.ttf", "Segoe UI": "segoeuib.ttf", "Segoe UI Light": "segoeuil.ttf", "Consolas": "consolab.ttf", "Impact": "impact.ttf", "Georgia": "georgiab.ttf", "Comic Sans": "comicbd.ttf"}
 var fonts = map[string]*truetype.Font{}
 var faces = map[string]font.Face{}
 
@@ -576,6 +576,14 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 			flipClock(dc, c, l, w, col)
 			return
 		}
+		if w.Style == "numerals" {
+			numerals(dc, l, w, col)
+			return
+		}
+		if w.Style == "orbit" {
+			orbit(dc, c, l, w, col)
+			return
+		}
 		if w.Style == "words" {
 			wordClock(dc, l, w, col)
 			return
@@ -587,6 +595,10 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		drawUntil(dc, l, w, col)
 		return
 	case "date":
+		if w.Style == "month" {
+			month(dc, l, w, col)
+			return
+		}
 		f, ok := dateLayouts[w.Format]
 		if !ok {
 			f = dateLayouts[""]
@@ -598,6 +610,10 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		fitText(dc, l.Font, t, t, x, y, W, H, w.Align)
 		return
 	case "art":
+		if w.Style == "sleeve" {
+			drawSleeve(dc, w, nowPlaying(), hexc(l.C1, color.NRGBA{}), col, x, y, W, H)
+			return
+		}
 		if w.Style == "record" || w.Style == "disc" {
 			drawDisc(dc, w, nowPlaying(), hexc(l.C1, color.NRGBA{}), col, x, y, W, H, w.Style == "record")
 			return
@@ -675,6 +691,12 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		ns = 1
 	}
 	switch w.Style {
+	case "half":
+		half(dc, l, w, name, val, unit, probe, frac, ns, col, dimc)
+	case "column":
+		column(dc, l, w, name, val, unit, probe, frac, ns, col, dimc)
+	case "trend":
+		trend(dc, c, l, w, s, name, val, unit, probe, ns, col, dimc)
 	case "dial":
 		dial(dc, l, w, c, name, val, unit, probe, frac, ns, col, dimc)
 	case "level":

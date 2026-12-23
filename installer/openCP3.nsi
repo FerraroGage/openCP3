@@ -3,7 +3,7 @@ Unicode true
 !include MUI2.nsh
 !include FileFunc.nsh
 !ifndef VER
-!define VER "2.11.2"
+!define VER "2.12.0"
 !endif
 Name "openCP3"
 OutFile "..\openCP3-Setup.exe"
