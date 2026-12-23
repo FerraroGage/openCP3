@@ -38,7 +38,9 @@ func TestSheet(t *testing.T) {
 	nowPlaying()
 	time.Sleep(300 * time.Millisecond)
 	const cols = 10
-	all = all[len(all)-min(len(all), 34):]
+	if os.Getenv("LAST") != "" {
+		all = all[len(all)-min(len(all), 34):]
+	}
 	m := image.NewRGBA(image.Rect(0, 0, cols*250, (len(all)+cols-1)/cols*330))
 	for i, l := range all {
 		c := defaults()

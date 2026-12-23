@@ -26,7 +26,7 @@ The installer isn't signed, so Windows might warn you about it or block it. You 
 - ten background patterns, outlined text, colors that shift as a reading rises
 - its own window with search (Ctrl+F) for widgets, layouts and every setting, and a short setup guide on first run
 - pictures, GIFs, a YouTube link, a video file or a live window as the background. Drag it around and scroll to zoom
-- 51 templates in 8 categories (music, stats, clocks, gaming and so on), in any of 8 color sets. Save your own too
+- 44 templates in 8 categories (music, stats, clocks, gaming and so on), in any of 8 color sets. Save your own too
 - CPU, GPU, memory, network, clock, music, text and shapes, sorted into menus. Swap what a widget shows and it keeps its size and style
 - change nearly everything about a widget: font, color, name, scale, thickness, box, border, tilt, see-through, a warning color when it gets high
 - put live values in text, like `GPU {gputemp}`
@@ -65,7 +65,7 @@ A video plays muted in a hidden Edge window using YouTube's normal embed player,
 
 ## SignalRGB
 
-![RGB hexagon](docs/rgb.png)
+![A frame around the screen that follows SignalRGB](docs/rgb.png)
 
 In openCP3 open Settings and click Install the add-on, then restart SignalRGB and add "openCP3 cooler screen" to your layout. After that:
 
