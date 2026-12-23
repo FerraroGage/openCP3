@@ -67,6 +67,9 @@ func packFrame(p []byte) []byte {
 	return append(append([]byte{0x5a}, esc(b)...), 0x5a)
 }
 
+// errBusy means the cooler ignored a new picture, before any of it was sent.
+var errBusy = errors.New("the cooler was busy")
+
 type Cooler struct {
 	port io.ReadWriteCloser // Read returns 0,nil or a timeout error when idle
 	seq  int
@@ -164,6 +167,9 @@ func (c *Cooler) SendFrame(png []byte) error {
 		S int    `json:"fileSize"`
 		N string `json:"fileName"`
 	}{"media", len(png), name}, 5*time.Second); err != nil {
+		if strings.Contains(err.Error(), "did not answer") {
+			return fmt.Errorf("%w (%v)", errBusy, err)
+		}
 		return err
 	}
 	for i := 0; i < len(png); i += blockData {

@@ -114,3 +114,5 @@ func installedFonts() map[string]string {
 func runHosted(hosted)  {}
 func runWindow()        {}
 func editorShown() bool { return false }
+
+func uptime() time.Duration { return 26*time.Hour + 14*time.Minute }

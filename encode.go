@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"sync"
 )
 
 // The cooler unpacks each picture on a slow chip. Big ones make it stop answering and flash white, so
@@ -33,18 +34,34 @@ func encodeSmall(img *image.RGBA, rotate bool, limit int) []byte {
 	return b
 }
 
+// encoder keeps the big buffers between pictures, so memory isn't thrown away several times a second.
+type encoder struct {
+	pix, raw []byte
+	z        bytes.Buffer
+	zw       *zlib.Writer
+}
+
+var encoders = sync.Pool{New: func() any {
+	k := &encoder{}
+	k.zw, _ = zlib.NewWriterLevel(&k.z, 9)
+	return k
+}}
+
 // encode writes a PNG with red, green, blue and alpha for every pixel, the kind the official app sends.
 // colors is how many different colors to use, 0 for all of them.
 func encode(img *image.RGBA, rotate bool, colors int) []byte {
 	w, h := img.Rect.Dx(), img.Rect.Dy()
-	p := make([]byte, w*h*4)
+	k := encoders.Get().(*encoder)
+	defer encoders.Put(k)
+	k.pix = slices.Grow(k.pix[:0], w*h*4)[:w*h*4]
+	p := k.pix
 	for y := 0; y < h; y++ {
 		copy(p[y*w*4:(y+1)*w*4], img.Pix[y*img.Stride:])
 	}
 	if rotate {
 		for i, j := 0, len(p)-4; i < j; i, j = i+4, j-4 {
-			for k := 0; k < 4; k++ {
-				p[i+k], p[j+k] = p[j+k], p[i+k]
+			for c := 0; c < 4; c++ {
+				p[i+c], p[j+c] = p[j+c], p[i+c]
 			}
 		}
 	}
@@ -55,7 +72,7 @@ func encode(img *image.RGBA, rotate bool, colors int) []byte {
 		reduce(p, colors)
 	}
 	// rows are stored as they are when there are few colors: repeats squeeze better than differences
-	raw := make([]byte, 0, h*(w*4+1))
+	raw := slices.Grow(k.raw[:0], h*(w*4+1))
 	for y := 0; y < h; y++ {
 		row := p[y*w*4 : (y+1)*w*4]
 		if colors > 0 || y == 0 {
@@ -68,10 +85,11 @@ func encode(img *image.RGBA, rotate bool, colors int) []byte {
 			raw = append(raw, v-up[x])
 		}
 	}
-	var z bytes.Buffer
-	zw, _ := zlib.NewWriterLevel(&z, 9)
-	zw.Write(raw)
-	zw.Close()
+	k.raw = raw
+	k.z.Reset()
+	k.zw.Reset(&k.z)
+	k.zw.Write(raw)
+	k.zw.Close()
 	var out bytes.Buffer
 	out.WriteString("\x89PNG\r\n\x1a\n")
 	chunk := func(kind string, d []byte) {
@@ -85,7 +103,7 @@ func encode(img *image.RGBA, rotate bool, colors int) []byte {
 	binary.BigEndian.PutUint32(hd[4:], uint32(h))
 	hd[8], hd[9] = 8, 6
 	chunk("IHDR", hd)
-	chunk("IDAT", z.Bytes())
+	chunk("IDAT", k.z.Bytes())
 	chunk("IEND", nil)
 	return out.Bytes()
 }

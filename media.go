@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"image/color"
+	"image/draw"
 	"math"
 	"regexp"
 	"strings"
@@ -129,11 +130,31 @@ func plainEdge(m image.Image) bool {
 	return true
 }
 
+type artKey struct {
+	art    *image.RGBA
+	n      int
+	radius float64
+}
+
+var artCache = map[artKey]*image.RGBA{} // guarded by renderMu
+
+// stamp puts a finished picture on the canvas. Without a tilt that is a plain copy, many times faster
+// than the drawing library's own way.
+func stamp(dc *gg.Context, m *image.RGBA, x, y int) {
+	x0, y0 := dc.TransformPoint(0, 0)
+	x1, y1 := dc.TransformPoint(1, 0)
+	if to, ok := dc.Image().(*image.RGBA); ok && x0 == 0 && y0 == 0 && x1 == 1 && y1 == 0 {
+		draw.Draw(to, m.Rect.Add(image.Pt(x, y)), m, image.Point{}, draw.Over)
+		return
+	}
+	dc.DrawImage(m, x, y)
+}
+
 func drawArt(dc *gg.Context, s Song, col color.NRGBA, x, y, W, H, radius float64) {
 	n := math.Min(W, H)
 	x, y = math.Round(x+(W-n)/2), math.Round(y+(H-n)/2)
-	dc.DrawRoundedRectangle(x, y, n, n, math.Min(radius, n/2))
 	if s.Art == nil { // a plain tile with a note
+		dc.DrawRoundedRectangle(x, y, n, n, math.Min(radius, n/2))
 		dc.SetColor(alpha(col, 0.14))
 		dc.Fill()
 		dc.SetColor(alpha(col, 0.6))
@@ -150,11 +171,23 @@ func drawArt(dc *gg.Context, s Song, col color.NRGBA, x, y, W, H, radius float64
 		dc.Fill()
 		return
 	}
-	m := image.NewRGBA(image.Rect(0, 0, int(n), int(n)))
-	xdraw.CatmullRom.Scale(m, m.Rect, s.Art, s.Art.Rect, xdraw.Src, nil)
-	dc.Clip()
-	dc.DrawImage(m, int(x), int(y))
-	dc.ResetClip()
+	key := artKey{s.Art, int(n), math.Min(radius, n/2)}
+	m := artCache[key]
+	if m == nil { // scaled and cut to shape once per song and size
+		if len(artCache) > 12 {
+			clear(artCache)
+		}
+		k := int(n)
+		full := image.NewRGBA(image.Rect(0, 0, k, k))
+		xdraw.CatmullRom.Scale(full, full.Rect, s.Art, s.Art.Rect, xdraw.Src, nil)
+		m = image.NewRGBA(full.Rect)
+		e := gg.NewContextForRGBA(m)
+		e.DrawRoundedRectangle(0, 0, float64(k), float64(k), key.radius)
+		e.Clip()
+		e.DrawImage(full, 0, 0)
+		artCache[key] = m
+	}
+	stamp(dc, m, int(x), int(y))
 }
 
 func drawMedia(dc *gg.Context, l *Layout, w *Widget, s Song, col color.NRGBA, x, y, W, H float64) {
@@ -298,10 +331,8 @@ func drawDisc(dc *gg.Context, w *Widget, s Song, bg, col color.NRGBA, x, y, W, H
 		sin, cos := math.Sincos(a)
 		h, sh := float64(d)/2, float64(s.Art.Rect.Dx())/2
 		xdraw.BiLinear.Transform(m, f64.Aff3{k * cos, -k * sin, h - k*(cos*sh-sin*sh), k * sin, k * cos, h - k*(sin*sh+cos*sh)}, s.Art, s.Art.Rect, xdraw.Src, nil)
-		dc.DrawCircle(cx, cy, label)
-		dc.Clip()
-		dc.DrawImage(m, int(math.Round(cx-h)), int(math.Round(cy-h)))
-		dc.ResetClip()
+		round(m, label)
+		stamp(dc, m, int(math.Round(cx-h)), int(math.Round(cy-h)))
 	} else {
 		circle(label, color.NRGBA{200, 16, 46, 255})
 		sin, cos := math.Sincos(a)
@@ -346,4 +377,21 @@ func drawDisc(dc *gg.Context, w *Widget, s Song, bg, col color.NRGBA, x, y, W, H
 	dc.SetColor(black)
 	dc.DrawCircle(px, py, n*0.022)
 	dc.Fill()
+}
+
+// round cuts a square picture to a circle with a smooth edge.
+func round(m *image.RGBA, r float64) {
+	h := float64(m.Rect.Dx()) / 2
+	for y := 0; y < m.Rect.Dy(); y++ {
+		for x := 0; x < m.Rect.Dx(); x++ {
+			d := r - math.Hypot(float64(x)+0.5-h, float64(y)+0.5-h)
+			if d >= 1 {
+				continue
+			}
+			p := m.Pix[y*m.Stride+x*4:][:4]
+			for i := range p {
+				p[i] = uint8(float64(p[i]) * math.Max(0, d))
+			}
+		}
+	}
 }

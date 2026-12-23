@@ -55,7 +55,14 @@ type Extra struct {
 	VinylC   string  `json:"vinylC,omitempty"`
 	Center   float64 `json:"center,omitempty"` // record: size of the cover in the middle
 	Rows     int     `json:"rows,omitempty"`
-	Gap      float64 `json:"gap,omitempty"` // shape and blocks: space between lights
+	TrackC   string  `json:"trackC,omitempty"`  // empty part of a bar or ring, or the cards of a flip clock
+	HeatC    string  `json:"heatC,omitempty"`   // color it turns into as the reading rises
+	NameC2   string  `json:"needleC,omitempty"` // needle of a dial
+	Outline  float64 `json:"outline,omitempty"` // around text
+	OutlineC string  `json:"outlineC,omitempty"`
+	Rings    string  `json:"rings,omitempty"`  // triple ring: which readings, "cpu,gpu,ram"
+	Target   string  `json:"target,omitempty"` // countdown date
+	Gap      float64 `json:"gap,omitempty"`    // shape and blocks: space between lights
 }
 
 func isMetric(t string) bool { _, ok := metricName[t]; return ok }
@@ -115,6 +122,10 @@ func fillIn(c *Config, s *Snapshot, w *Widget, t string) string {
 			return w.now().Format("Jan 2")
 		case "day":
 			return w.now().Format("Monday")
+		case "greeting":
+			return greeting(w.now().Hour())
+		case "uptime":
+			return lasted(uptime())
 		case "song":
 			return cleanTitle(nowPlaying().Title)
 		case "artist":
@@ -193,12 +204,14 @@ func drawItem(img *image.RGBA, dc *gg.Context, c *Config, l *Layout, w *Widget, 
 			if w.Turn != 0 {
 				e.RotateAbout(gg.Radians(w.Turn), w.X+w.W/2, w.Y+w.H/2)
 			}
+			textEdge, textEdgeC = w.Outline, hexc(w.OutlineC, color.NRGBA{A: 255})
+			defer func() { textEdge = 0 }()
 			switch {
 			case w.Type == "shape" && w.RGB && grid != nil:
 				drawShape(e, w, nil, grid)
 			case w.RGB && grid != nil && w.Type != "art":
 				plain := *w
-				plain.Color, plain.WarnAt = "#ffffff", 0
+				plain.Color, plain.WarnAt, plain.HeatC, plain.TrackC = "#ffffff", 0, "", ""
 				drawWidget(e, c, l, &plain, s, accent)
 			default:
 				drawWidget(e, c, l, w, s, accent)

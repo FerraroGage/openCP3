@@ -32,32 +32,36 @@ type Widget struct {
 }
 
 type Layout struct {
-	Name    string   `json:"name"`
-	Bg      string   `json:"bg"` // color gradient image window rgb
-	C1      string   `json:"c1"`
-	C2      string   `json:"c2"`
-	Image   string   `json:"image"`
-	Window  string   `json:"window"`
-	WinExe  string   `json:"winExe"`
-	Monitor string   `json:"monitor"`
-	Video   string   `json:"video"`   // "yt:<id>" or a file in the images folder
-	Accent2 string   `json:"accent2"` // widgets coloured "@2" use this
-	Zoom    float64  `json:"zoom"`    // background zoom, 1 = as fitted
-	PanX    float64  `json:"panX"`    // background position, -1 to 1
-	PanY    float64  `json:"panY"`
-	Starter bool     `json:"-"`
-	Fit     string   `json:"fit"` // fill fit
-	Dim     float64  `json:"dim"`
-	Accent  string   `json:"accent"`
-	Follow  bool     `json:"follow"` // accent follows SignalRGB
-	Shadow  bool     `json:"shadow"`
-	Skip    bool     `json:"skip"` // leave out when cycling
-	Font    string   `json:"font"`
-	Blur    float64  `json:"blur"` // background
-	Gray    bool     `json:"gray"`
-	Frame   float64  `json:"frame"` // border around the screen
-	FrameC  string   `json:"frameC"`
-	Widgets []Widget `json:"widgets"`
+	Name     string   `json:"name"`
+	Bg       string   `json:"bg"` // color gradient image window rgb
+	C1       string   `json:"c1"`
+	C2       string   `json:"c2"`
+	Image    string   `json:"image"`
+	Window   string   `json:"window"`
+	WinExe   string   `json:"winExe"`
+	Monitor  string   `json:"monitor"`
+	Video    string   `json:"video"`   // "yt:<id>" or a file in the images folder
+	Accent2  string   `json:"accent2"` // widgets coloured "@2" use this
+	Zoom     float64  `json:"zoom"`    // background zoom, 1 = as fitted
+	PanX     float64  `json:"panX"`    // background position, -1 to 1
+	PanY     float64  `json:"panY"`
+	Starter  bool     `json:"-"`
+	Fit      string   `json:"fit"` // fill fit
+	Dim      float64  `json:"dim"`
+	Accent   string   `json:"accent"`
+	Follow   bool     `json:"follow"` // accent follows SignalRGB
+	Shadow   bool     `json:"shadow"`
+	Skip     bool     `json:"skip"` // leave out when cycling
+	Font     string   `json:"font"`
+	Blur     float64  `json:"blur"` // background
+	Gray     bool     `json:"gray"`
+	Frame    float64  `json:"frame"` // border around the screen
+	FrameC   string   `json:"frameC"`
+	Widgets  []Widget `json:"widgets"`
+	Pattern  string   `json:"pattern,omitempty"` // drawn over a plain background
+	PatternC string   `json:"patternC,omitempty"`
+	PatternS float64  `json:"patternS,omitempty"`
+	Group    string   `json:"group,omitempty"` // which kind of template it is
 }
 
 // Rule shows a layout while a program is running.
@@ -88,6 +92,7 @@ type Config struct {
 	AutoUpdate bool     `json:"autoUpdate"`
 	Cycle      int      `json:"cycle"` // seconds per layout, 0 = off
 	Rules      []Rule   `json:"rules"`
+	Saved      []Layout `json:"saved,omitempty"` // the user's own templates
 	Night      bool     `json:"night"`
 	NightFrom  int      `json:"nightFrom"` // hour 0-23
 	NightTo    int      `json:"nightTo"`

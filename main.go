@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -130,6 +132,8 @@ func renderLoop() {
 	var lastHash uint64
 	var lastSent, retryAt time.Time
 	fails, stuck := 0, 0
+	var data, lastPix []byte
+	lastLimit, lastTurn, sinceStall := 0, false, 0
 	var slow time.Duration // extra rest between pictures, grows when the cooler stops answering
 	drop := func() {
 		if dev != nil {
@@ -167,7 +171,12 @@ func renderLoop() {
 		if moving {
 			limit = []int{24, 16, 45}[detail] << 10
 		}
-		data := encodeSmall(render(&c), c.Rotate, limit)
+		img := render(&c)
+		// most pictures are the same as the last one: don't pack those again
+		if data == nil || limit != lastLimit || c.Rotate != lastTurn || !bytes.Equal(img.Pix, lastPix) {
+			data = encodeSmall(img, c.Rotate, limit)
+			lastPix, lastLimit, lastTurn = img.Pix, limit, c.Rotate
+		}
 		useMedia(&c.Layouts[c.Active])
 		gap := time.Second / time.Duration(c.FPS)
 		if lit {
@@ -217,14 +226,20 @@ func renderLoop() {
 				gap += slow
 				if err != nil {
 					fails++
-					slow = min(slow+400*time.Millisecond, 2*time.Second)
-					logf("send failed (%d): %v, %d KB", fails, err, len(data)>>10)
+					// Every few minutes the cooler stops to do something of its own and answers nothing, whatever
+					// is sent. Only slow down when it gave up on a picture it had already accepted.
+					if !errors.Is(err, errBusy) {
+						slow = min(slow+400*time.Millisecond, 2*time.Second)
+					}
+					logf("send failed (%d): %v, %d KB, %d pictures since the last one", fails, err, len(data)>>10, sinceStall)
+					sinceStall = 0
 					if fails >= 3 {
 						drop()
 						setStatus(false, "Lost the cooler screen. Reconnecting.")
 					}
 				} else {
 					slow = slow * 97 / 100
+					sinceStall++
 					fails, lastHash, lastSent = 0, h.Sum64(), time.Now()
 					liveMu.Lock()
 					sentN++

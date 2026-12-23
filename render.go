@@ -271,6 +271,15 @@ func fitText(dc *gg.Context, fnt, s, probe string, x, y, w, h float64, align str
 		dc.DrawStringAnchored(s, px+1.5, y+h/2+size*0.36+1.5, ax, 0)
 		dc.Pop()
 	}
+	if textEdge > 0 {
+		dc.Push()
+		dc.SetColor(textEdgeC)
+		for i := 0; i < 16; i++ {
+			a := float64(i) * math.Pi / 8
+			dc.DrawStringAnchored(s, px+math.Cos(a)*textEdge, y+h/2+size*0.36+math.Sin(a)*textEdge, ax, 0)
+		}
+		dc.Pop()
+	}
 	dc.DrawStringAnchored(s, px, y+h/2+size*0.36, ax, 0)
 }
 
@@ -290,17 +299,20 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 	c1 := hexc(l.C1, color.NRGBA{0, 0, 0, 255})
 	draw.Draw(img, img.Rect, image.NewUniform(c1), image.Point{}, draw.Src)
 	dc := gg.NewContextForRGBA(img)
+	var base color.Color = c1
 	textShadow = l.Shadow
 	grid, live := rgbNow()
 	switch l.Bg {
 	case "rgb":
 		if live {
 			r, g, b := grid.mean()
-			draw.Draw(img, img.Rect, image.NewUniform(color.RGBA{uint8(r), uint8(g), uint8(b), 255}), image.Point{}, draw.Src)
+			base = color.RGBA{uint8(r), uint8(g), uint8(b), 255}
+			draw.Draw(img, img.Rect, image.NewUniform(base), image.Point{}, draw.Src)
 		}
 	case "album":
 		if m := nowPlaying(); m.Art != nil {
-			draw.Draw(img, img.Rect, image.NewUniform(m.Color), image.Point{}, draw.Src)
+			base = m.Color
+			draw.Draw(img, img.Rect, image.NewUniform(base), image.Point{}, draw.Src)
 		}
 	case "image":
 		loadPic(l.Image)
@@ -335,6 +347,9 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 			}
 			fitText(dc, "Segoe UI", msg, msg, 16, 145, 208, 22, "center")
 		}
+	}
+	if l.Pattern != "" && (l.Bg == "color" || l.Bg == "album" || l.Bg == "rgb") {
+		draw.Draw(img, img.Rect, pattern(l, base), image.Point{}, draw.Src)
 	}
 	if thumb && (l.Bg == "monitor" || l.Bg == "window") && len(l.Widgets) == 0 {
 		dc.SetColor(color.NRGBA{120, 140, 170, 255})
@@ -384,9 +399,11 @@ func renderAs(c *Config, thumb bool) *image.RGBA {
 	}
 	if l.Frame > 0 {
 		dc.SetColor(hexc(l.FrameC, accent))
-		dc.SetLineWidth(l.Frame)
-		dc.DrawRectangle(l.Frame/2, l.Frame/2, LW-l.Frame, LH-l.Frame)
-		dc.Stroke()
+		dc.DrawRectangle(0, 0, LW, l.Frame)
+		dc.DrawRectangle(0, LH-l.Frame, LW, l.Frame)
+		dc.DrawRectangle(0, 0, l.Frame, LH)
+		dc.DrawRectangle(LW-l.Frame, 0, l.Frame, LH)
+		dc.Fill()
 	}
 	textShadow = false
 	if t, ok := s.V["gputemp"]; ok && c.GpuWarn > 0 && t >= float64(c.GpuWarn) && !thumb {
@@ -419,6 +436,7 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 	if w.Color == "@2" {
 		col = hexc(l.Accent2, accent)
 	}
+	col = w.heat(c, s, col)
 	if w.alert(c, s) {
 		col = hexc(w.WarnC, color.NRGBA{230, 40, 40, 255})
 	}
@@ -440,7 +458,11 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 	case "trio":
 		r := math.Min(W, H) / 2
 		lw := r * 0.17
-		for i, t := range []string{"cpu", "gpu", "ram"} {
+		read := []string{"cpu", "gpu", "ram"}
+		if w.Rings != "" {
+			read = strings.Split(w.Rings, ",")
+		}
+		for i, t := range read[:min(3, len(read))] {
 			_, _, f := metric(c, s, t)
 			q := []color.NRGBA{col, hexc(l.Accent2, col), {255, 255, 255, 255}}[i]
 			if i == 2 && lumOf(hexc(l.C1, color.NRGBA{})) > 0.6 {
@@ -449,7 +471,7 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 			rr := r - lw/2 - float64(i)*lw*1.28
 			dc.SetLineWidth(lw)
 			dc.SetLineCapRound()
-			dc.SetColor(alpha(q, 0.17))
+			dc.SetColor(w.track(q, 0.17))
 			dc.DrawCircle(x+W/2, y+H/2, rr)
 			dc.Stroke()
 			if f = math.Min(f, 1); f > 0.004 {
@@ -485,8 +507,19 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 			analog(dc, w, x+W/2, y+H/2, math.Min(W, H)/2-2, col)
 			return
 		}
+		if w.Style == "flip" {
+			flipClock(dc, c, l, w, col)
+			return
+		}
+		if w.Style == "words" {
+			wordClock(dc, l, w, col)
+			return
+		}
 		t, probe := clockText(c, w, W/H)
 		fitText(dc, l.Font, t, probe, x, y, W, H, w.Align)
+		return
+	case "until":
+		drawUntil(dc, l, w, col)
 		return
 	case "date":
 		f, ok := dateLayouts[w.Format]
@@ -577,6 +610,8 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		ns = 1
 	}
 	switch w.Style {
+	case "dial":
+		dial(dc, l, w, c, name, val, unit, probe, frac, ns, col, dimc)
 	case "level":
 		if w.Type == "gputemp" || w.Type == "cputemp" {
 			name = map[string]string{"gputemp": "GPU TEMP", "cputemp": "CPU TEMP"}[w.Type]
@@ -636,7 +671,7 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		if w.Square {
 			dc.SetLineCapButt()
 		}
-		dc.SetColor(alpha(col, 0.18))
+		dc.SetColor(w.track(col, 0.18))
 		dc.DrawArc(cx, cy, r-lw/2, a0, a1)
 		dc.Stroke()
 		if frac > 0.004 {
@@ -670,7 +705,7 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		}
 		dc.SetColor(col)
 		fitText(dc, l.Font, val+unit, probe, x+W*0.45, y, W*0.55, th, "right")
-		dc.SetColor(alpha(col, 0.2))
+		dc.SetColor(w.track(col, 0.2))
 		dc.DrawRoundedRectangle(x, y+H-bh, W, bh, cr)
 		dc.Fill()
 		dc.SetColor(col)
@@ -681,8 +716,11 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		}
 		dc.DrawRoundedRectangle(bx, y+H-bh, bw, bh, cr)
 		dc.Fill()
-	case "blocks":
+	case "blocks", "dots":
 		bh := H * 0.42
+		if w.Style == "dots" {
+			bh = math.Max(H*0.42, H-34)
+		}
 		th := H - bh - 5
 		if w.Label {
 			dc.SetColor(dimc)
@@ -690,6 +728,10 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		}
 		dc.SetColor(col)
 		fitText(dc, l.Font, val+unit, probe, x+W*0.45, y, W*0.55, th, "right")
+		if w.Style == "dots" {
+			dots(dc, w, x, y+H-bh, W, bh, frac, col)
+			return
+		}
 		n := max(4, int(W/13))
 		if w.Lights > 0 {
 			n = w.Lights
@@ -701,7 +743,7 @@ func drawWidget(dc *gg.Context, c *Config, l *Layout, w *Widget, s *Snapshot, ac
 		}
 		on := int(math.Round(frac * float64(n)))
 		for i := 0; i < n; i++ {
-			dc.SetColor(alpha(col, 0.16))
+			dc.SetColor(w.track(col, 0.16))
 			if !w.Flip && i < on || w.Flip && i >= n-on {
 				dc.SetColor(col)
 			}

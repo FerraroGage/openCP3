@@ -766,3 +766,8 @@ func runTray() {
 		u32.NewProc("DispatchMessageW").Call(uintptr(unsafe.Pointer(&msg)))
 	}
 }
+
+func uptime() time.Duration {
+	r, _, _ := k32.NewProc("GetTickCount64").Call()
+	return time.Duration(r) * time.Millisecond
+}
